@@ -11,20 +11,33 @@ public class MuatJadwalThread extends Thread {
         void onBerhasilDimuat(List<SesiBelajar> daftarSesi); // Dipanggil saat data berhasil diambil dari MySQL
     }
 
+    // Interface callback opsional agar UI dapat menampilkan status error secara informatif di EDT
+    public interface CallbackGagalMuat {
+        void onGagalDimuat(String pesanError);
+    }
+
     private final JadwalDAO jadwalDAO; // Objek DAO untuk akses database
     private final String filterJenis; // Filter jenis sesi saat memuat data
     private final String filterStatus; // Filter status saat memuat data
     private final String keyword; // Kata kunci pencarian saat memuat data
     private final CallbackMuatJadwal callback; // Penerima hasil data di lapisan UI
+    private final CallbackGagalMuat callbackGagal; // Penerima informasi error opsional di lapisan UI
 
-    // Constructor untuk menyiapkan parameter pengambilan data dan callback UI
+    // Constructor utama untuk menyiapkan parameter pengambilan data dan callback UI (kompatibel penuh)
     public MuatJadwalThread(JadwalDAO jadwalDAO, String filterJenis, String filterStatus,
                             String keyword, CallbackMuatJadwal callback) {
+        this(jadwalDAO, filterJenis, filterStatus, keyword, callback, null);
+    }
+
+    // Constructor overload dengan callback error opsional untuk umpan balik UI modern
+    public MuatJadwalThread(JadwalDAO jadwalDAO, String filterJenis, String filterStatus,
+                            String keyword, CallbackMuatJadwal callback, CallbackGagalMuat callbackGagal) {
         this.jadwalDAO = jadwalDAO;
         this.filterJenis = filterJenis;
         this.filterStatus = filterStatus;
         this.keyword = keyword;
         this.callback = callback;
+        this.callbackGagal = callbackGagal;
     }
 
     // Method run() dijalankan di thread terpisah ketika thread.start() dipanggil
@@ -37,17 +50,24 @@ public class MuatJadwalThread extends Thread {
             // Pembaruan komponen Swing wajib masuk ke Event Dispatch Thread (EDT) lewat invokeLater
             SwingUtilities.invokeLater(() -> {
                 if (callback != null) {
-                    callback.onBerhasilDimuat(hasil); // Mengirim data ke UI untuk ditampilkan di JTable
+                    callback.onBerhasilDimuat(hasil); // Mengirim data ke UI untuk ditampilkan
                 }
             });
         } catch (SQLException ex) {
+            final String pesanError = "Gagal memuat data jadwal: " + ex.getMessage();
             // Menampilkan pesan error ke user di EDT jika query/koneksi MySQL bermasalah
-            SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(
-                    null,
-                    "Gagal memuat data jadwal: " + ex.getMessage(),
-                    "Error Database",
-                    JOptionPane.ERROR_MESSAGE
-            ));
+            SwingUtilities.invokeLater(() -> {
+                if (callbackGagal != null) {
+                    callbackGagal.onGagalDimuat(pesanError);
+                } else {
+                    JOptionPane.showMessageDialog(
+                            null,
+                            pesanError,
+                            "Error Database",
+                            JOptionPane.ERROR_MESSAGE
+                    );
+                }
+            });
         }
     }
 }

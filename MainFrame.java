@@ -1,73 +1,503 @@
-import java.awt.BorderLayout; // Mengimpor BorderLayout untuk tata letak jendela utama
-import javax.swing.BorderFactory; // Mengimpor BorderFactory untuk margin jendela
-import javax.swing.JFrame; // Mengimpor JFrame sebagai jendela aplikasi desktop
-import javax.swing.JOptionPane; // Mengimpor JOptionPane untuk pesan status operasi
-import javax.swing.JPanel; // Mengimpor JPanel wadah konten utama
+import java.awt.*;
+import java.awt.event.*;
+import java.time.*;
+import java.time.format.*;
+import java.util.*;
+import java.util.concurrent.atomic.*;
+import javax.swing.*;
 
-// Jendela utama aplikasi StudyMate yang menghubungkan form input, daftar jadwal, dan background thread
+
+// Jendela utama aplikasi StudyMate dengan navigasi sidebar modern dan CardLayout multi-halaman
 public class MainFrame extends JFrame {
 
+    // Konstanta kunci halaman CardLayout
+    public static final String HALAMAN_FORM = "FORM_SESI";
+    public static final String HALAMAN_PROGRES = "PANTAU_PROGRES";
+    public static final String HALAMAN_DURASI = "PANTAU_LAMA_BELAJAR";
+    public static final String HALAMAN_RIWAYAT = "RIWAYAT";
+
+    private static final DateTimeFormatter FORMAT_JAM = DateTimeFormatter.ofPattern("HH:mm:ss");
+
     private final JadwalDAO jadwalDAO; // Instance DAO tunggal untuk dipakai bersama
-    private PanelFormSesi panelForm; // Panel form tambah/edit sesi
-    private PanelJadwal panelJadwal; // Panel filter, tabel, aksi, dan ringkasan
+
+    private CardLayout cardLayout; // Pengelola perpindahan antar-halaman
+    private JPanel panelHalaman; // Wadah seluruh halaman CardLayout
+
+    private PanelFormSesi panelForm; // Halaman Form Sesi Belajar
+    private PanelPantauProgres panelProgres; // Halaman Pantau Progres
+    private PanelPantauLamaBelajar panelLamaBelajar; // Halaman Pantau Lama Belajar
+    private PanelJadwal panelJadwal; // Halaman Riwayat
+
+    // Komponen navigasi dan header dinamis
+    private final Map<String, NavSidebarButton> tombolNavigasi = new LinkedHashMap<>();
+    private JLabel lblJudulHalaman;
+    private JLabel lblSubjudulHalaman;
+    private JLabel lblSinkronisasi;
+
+    private StudyMateTheme.ModernButton btnTambahCepat;
+    private StudyMateTheme.ModernButton btnKeRiwayat;
+    private StudyMateTheme.ModernButton btnSegarkan;
+
+    private String halamanAktif = HALAMAN_FORM;
+
+    // Penomoran request agar respons thread lama tidak menimpa data terbaru saat berpindah halaman cepat
+    private final AtomicInteger seqRiwayat = new AtomicInteger(0);
+    private final AtomicInteger seqProgres = new AtomicInteger(0);
+    private final AtomicInteger seqDurasi = new AtomicInteger(0);
 
     // Constructor jendela utama StudyMate
     public MainFrame() {
-        super("StudyMate: Aplikasi Penjadwalan dan Pemantauan Progres Belajar"); // Judul jendela sesuai judul final
+        super("StudyMate — Penjadwalan & Pemantauan Progres Belajar");
         this.jadwalDAO = new JadwalDAO();
-        initFrame(); // Mengatur properti JFrame dan panel
-        muatJadwal("SEMUA", "SEMUA", ""); // Memuat data awal saat aplikasi dibuka via Thread
+        initFrame();
+        tampilkanHalaman(HALAMAN_FORM);
     }
 
-    // Mengatur ukuran, posisi, dan tata letak panel di dalam JFrame
+    // Mengatur properti jendela, sidebar navigasi, header dinamis, dan panel CardLayout
     private void initFrame() {
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE); // Menutup aplikasi saat tombol X ditekan
-        setSize(1120, 620); // Ukuran jendela desktop yang nyaman untuk form + tabel
-        setLocationRelativeTo(null); // Memosisikan jendela tepat di tengah layar
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(1240, 760);
+        setMinimumSize(new Dimension(1020, 640));
+        setLocationRelativeTo(null);
 
-        JPanel kontenUtama = new JPanel(new BorderLayout(10, 10));
-        kontenUtama.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(StudyMateTheme.BG_CANVAS);
 
-        // Menghubungkan callback dari PanelFormSesi ke MainFrame
+        // Inisialisasi seluruh halaman yang akan dimasukkan ke CardLayout
         panelForm = new PanelFormSesi(jadwalDAO, pesan -> {
-            JOptionPane.showMessageDialog(this, pesan, "Sukses", JOptionPane.INFORMATION_MESSAGE);
-            panelJadwal.mintaMuatData(); // Memuat ulang tabel sesuai filter yang sedang aktif
+            perbaruiInfoSinkronisasi("Tersimpan pukul " + LocalTime.now().format(FORMAT_JAM));
         });
 
-        // Menghubungkan callback dari PanelJadwal ke MainFrame
+        panelProgres = new PanelPantauProgres();
+        panelLamaBelajar = new PanelPantauLamaBelajar();
+
         panelJadwal = new PanelJadwal(jadwalDAO, new PanelJadwal.ListenerPanelJadwal() {
             @Override
             public void onMintaMuatUlang(String filterJenis, String filterStatus, String keyword) {
-                muatJadwal(filterJenis, filterStatus, keyword); // Memulai MuatJadwalThread
+                muatJadwal(filterJenis, filterStatus, keyword);
             }
 
             @Override
             public void onPilihEditSesi(SesiBelajar sesi) {
-                panelForm.muatDataUntukEdit(sesi); // Mengisi form sebelah kiri dengan data terpilih
+                tampilkanHalaman(HALAMAN_FORM);
+                panelForm.muatDataUntukEdit(sesi);
             }
 
             @Override
             public void onAksiSelesai(String pesan) {
-                JOptionPane.showMessageDialog(MainFrame.this, pesan, "Sukses", JOptionPane.INFORMATION_MESSAGE);
-                panelJadwal.mintaMuatData(); // Memperbarui tampilan tabel & ringkasan
+                perbaruiInfoSinkronisasi("Diperbarui pukul " + LocalTime.now().format(FORMAT_JAM));
+                panelJadwal.mintaMuatData();
             }
         });
 
-        kontenUtama.add(panelForm, BorderLayout.WEST); // Form di sisi kiri
-        kontenUtama.add(panelJadwal, BorderLayout.CENTER); // Tabel & progres di sisi kanan/tengah
+        // Membangun CardLayout container
+        cardLayout = new CardLayout();
+        panelHalaman = new JPanel(cardLayout);
+        panelHalaman.setBackground(StudyMateTheme.BG_CANVAS);
+        panelHalaman.add(panelForm, HALAMAN_FORM);
+        panelHalaman.add(panelProgres, HALAMAN_PROGRES);
+        panelHalaman.add(panelLamaBelajar, HALAMAN_DURASI);
+        panelHalaman.add(panelJadwal, HALAMAN_RIWAYAT);
 
-        setContentPane(kontenUtama);
+        // Sisi kanan: header atas + isi halaman CardLayout
+        JPanel areaUtama = new JPanel(new BorderLayout());
+        areaUtama.setBackground(StudyMateTheme.BG_CANVAS);
+        areaUtama.add(buatTopHeader(), BorderLayout.NORTH);
+        areaUtama.add(panelHalaman, BorderLayout.CENTER);
+
+        root.add(buatSidebar(), BorderLayout.WEST);
+        root.add(areaUtama, BorderLayout.CENTER);
+
+        setContentPane(root);
     }
 
-    // Menjalankan MuatJadwalThread untuk mengambil data dari database tanpa membekukan GUI
+    // Membangun panel navigasi sidebar utama di sisi kiri
+    private JPanel buatSidebar() {
+        JPanel sidebar = new JPanel(new BorderLayout());
+        sidebar.setPreferredSize(new Dimension(258, 0));
+        sidebar.setBackground(StudyMateTheme.SIDEBAR_BG);
+        sidebar.setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, StudyMateTheme.SIDEBAR_DIVIDER));
+
+        // Header brand StudyMate
+        JPanel brandPanel = new JPanel(new BorderLayout(12, 0));
+        brandPanel.setOpaque(false);
+        brandPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, StudyMateTheme.SIDEBAR_DIVIDER),
+                BorderFactory.createEmptyBorder(18, 16, 16, 16)
+        ));
+
+        JLabel lblLogo = new JLabel(new StudyMateTheme.VectorIcon(StudyMateTheme.NavIconType.LOGO, 36, Color.WHITE));
+        JPanel brandText = new JPanel();
+        brandText.setOpaque(false);
+        brandText.setLayout(new BoxLayout(brandText, BoxLayout.Y_AXIS));
+
+        JLabel lblBrand = new JLabel("StudyMate");
+        lblBrand.setFont(StudyMateTheme.FONT_BRAND);
+        lblBrand.setForeground(Color.WHITE);
+
+        JLabel lblTagline = new JLabel("Planner & Tracker");
+        lblTagline.setFont(StudyMateTheme.FONT_CAPTION);
+        lblTagline.setForeground(StudyMateTheme.SIDEBAR_MUTED);
+
+        brandText.add(lblBrand);
+        brandText.add(Box.createVerticalStrut(2));
+        brandText.add(lblTagline);
+
+        brandPanel.add(lblLogo, BorderLayout.WEST);
+        brandPanel.add(brandText, BorderLayout.CENTER);
+
+        // Menu navigasi halaman
+        JPanel navList = new JPanel();
+        navList.setOpaque(false);
+        navList.setLayout(new BoxLayout(navList, BoxLayout.Y_AXIS));
+        navList.setBorder(BorderFactory.createEmptyBorder(18, 12, 18, 12));
+
+        JLabel lblMenu = new JLabel("MENU UTAMA");
+        lblMenu.setFont(StudyMateTheme.FONT_BADGE);
+        lblMenu.setForeground(StudyMateTheme.SIDEBAR_MUTED);
+        lblMenu.setBorder(BorderFactory.createEmptyBorder(0, 10, 10, 10));
+        lblMenu.setAlignmentX(LEFT_ALIGNMENT);
+        navList.add(lblMenu);
+
+        tambahTombolNav(navList, HALAMAN_FORM, "Form Sesi Belajar", StudyMateTheme.NavIconType.FORM);
+        navList.add(Box.createVerticalStrut(6));
+        tambahTombolNav(navList, HALAMAN_PROGRES, "Pantau Progres", StudyMateTheme.NavIconType.PROGRES);
+        navList.add(Box.createVerticalStrut(6));
+        tambahTombolNav(navList, HALAMAN_DURASI, "Pantau Lama Belajar", StudyMateTheme.NavIconType.DURASI);
+        navList.add(Box.createVerticalStrut(6));
+        tambahTombolNav(navList, HALAMAN_RIWAYAT, "Riwayat", StudyMateTheme.NavIconType.RIWAYAT);
+        navList.add(Box.createVerticalGlue());
+
+        // Footer sidebar berisi informasi sinkronisasi database
+        JPanel footer = new JPanel();
+        footer.setOpaque(false);
+        footer.setLayout(new BoxLayout(footer, BoxLayout.Y_AXIS));
+        footer.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, StudyMateTheme.SIDEBAR_DIVIDER),
+                BorderFactory.createEmptyBorder(14, 18, 16, 18)
+        ));
+
+        JLabel lblStatusTitle = new JLabel("STATUS SINKRONISASI");
+        lblStatusTitle.setFont(StudyMateTheme.FONT_BADGE);
+        lblStatusTitle.setForeground(StudyMateTheme.SIDEBAR_MUTED);
+        lblStatusTitle.setAlignmentX(LEFT_ALIGNMENT);
+
+        lblSinkronisasi = new JLabel("Siap menyinkronkan database");
+        lblSinkronisasi.setFont(StudyMateTheme.FONT_CAPTION);
+        lblSinkronisasi.setForeground(StudyMateTheme.SIDEBAR_TEXT);
+        lblSinkronisasi.setAlignmentX(LEFT_ALIGNMENT);
+
+        footer.add(lblStatusTitle);
+        footer.add(Box.createVerticalStrut(4));
+        footer.add(lblSinkronisasi);
+
+        sidebar.add(brandPanel, BorderLayout.NORTH);
+        sidebar.add(navList, BorderLayout.CENTER);
+        sidebar.add(footer, BorderLayout.SOUTH);
+        return sidebar;
+    }
+
+    private void tambahTombolNav(JPanel container, String cardKey, String label, StudyMateTheme.NavIconType iconType) {
+        NavSidebarButton btn = new NavSidebarButton(label, iconType);
+        btn.setAlignmentX(LEFT_ALIGNMENT);
+        btn.addActionListener(e -> tampilkanHalaman(cardKey));
+        tombolNavigasi.put(cardKey, btn);
+        container.add(btn);
+    }
+
+    // Membangun bar header atas dengan judul halaman dinamis dan tombol aksi cepat
+    private JPanel buatTopHeader() {
+        JPanel header = new JPanel(new BorderLayout(16, 0));
+        header.setBackground(StudyMateTheme.BG_SURFACE);
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, StudyMateTheme.BORDER_SOFT),
+                BorderFactory.createEmptyBorder(14, 24, 14, 24)
+        ));
+
+        JPanel titleBox = new JPanel();
+        titleBox.setOpaque(false);
+        titleBox.setLayout(new BoxLayout(titleBox, BoxLayout.Y_AXIS));
+
+        lblJudulHalaman = new JLabel("Form Sesi Belajar");
+        lblJudulHalaman.setFont(StudyMateTheme.FONT_PAGE_TITLE);
+        lblJudulHalaman.setForeground(StudyMateTheme.TEXT_PRIMARY);
+
+        lblSubjudulHalaman = new JLabel("Catat rencana atau sesi belajar baru secara terstruktur.");
+        lblSubjudulHalaman.setFont(StudyMateTheme.FONT_CAPTION);
+        lblSubjudulHalaman.setForeground(StudyMateTheme.TEXT_MUTED);
+
+        titleBox.add(lblJudulHalaman);
+        titleBox.add(Box.createVerticalStrut(2));
+        titleBox.add(lblSubjudulHalaman);
+
+        JPanel actionsBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        actionsBox.setOpaque(false);
+
+        btnKeRiwayat = new StudyMateTheme.ModernButton("Lihat Riwayat", StudyMateTheme.ButtonVariant.SECONDARY);
+        btnKeRiwayat.addActionListener(e -> tampilkanHalaman(HALAMAN_RIWAYAT));
+
+        btnSegarkan = new StudyMateTheme.ModernButton("Segarkan", StudyMateTheme.ButtonVariant.SECONDARY);
+        btnSegarkan.setIcon(new StudyMateTheme.VectorIcon(StudyMateTheme.NavIconType.REFRESH, 15, StudyMateTheme.TEXT_PRIMARY));
+        btnSegarkan.setIconTextGap(8);
+        btnSegarkan.addActionListener(e -> segarkanHalamanAktif());
+
+        btnTambahCepat = new StudyMateTheme.ModernButton("+ Sesi Baru", StudyMateTheme.ButtonVariant.PRIMARY);
+        btnTambahCepat.addActionListener(e -> {
+            panelForm.resetForm();
+            panelForm.tampilkanStatus(
+                    StudyMateTheme.BannerType.INFO,
+                    "Isi formulir di bawah lalu klik 'Tambah Sesi' untuk menyimpan jadwal belajar ke database."
+            );
+            tampilkanHalaman(HALAMAN_FORM);
+        });
+
+        actionsBox.add(btnKeRiwayat);
+        actionsBox.add(btnSegarkan);
+        actionsBox.add(btnTambahCepat);
+
+        header.add(titleBox, BorderLayout.CENTER);
+        header.add(actionsBox, BorderLayout.EAST);
+        return header;
+    }
+
+    // Berpindah halaman CardLayout secara aman di EDT dan memicu sinkronisasi database otomatis
+    public void tampilkanHalaman(String namaHalaman) {
+        Runnable switchTask = () -> {
+            this.halamanAktif = namaHalaman;
+            cardLayout.show(panelHalaman, namaHalaman);
+
+            // Perbarui status tombol aktif di sidebar
+            for (Map.Entry<String, NavSidebarButton> entry : tombolNavigasi.entrySet()) {
+                entry.getValue().setActive(entry.getKey().equals(namaHalaman));
+            }
+
+            // Perbarui judul, subjudul, dan tombol aksi header sesuai halaman aktif
+            switch (namaHalaman) {
+                case HALAMAN_PROGRES:
+                    lblJudulHalaman.setText("Pantau Progres");
+                    lblSubjudulHalaman.setText("Ringkasan penyelesaian sesi dan topik belajar per mata kuliah serta keseluruhan.");
+                    btnKeRiwayat.setVisible(false);
+                    btnSegarkan.setVisible(true);
+                    btnTambahCepat.setVisible(true);
+                    break;
+                case HALAMAN_DURASI:
+                    lblJudulHalaman.setText("Pantau Lama Belajar");
+                    lblSubjudulHalaman.setText("Akumulasi durasi belajar dalam menit dan jam berdasarkan mata kuliah, jenis sesi, dan status.");
+                    btnKeRiwayat.setVisible(false);
+                    btnSegarkan.setVisible(true);
+                    btnTambahCepat.setVisible(true);
+                    break;
+                case HALAMAN_RIWAYAT:
+                    lblJudulHalaman.setText("Riwayat Sesi Belajar");
+                    lblSubjudulHalaman.setText("Kelola, saring, ubah status, edit, dan hapus seluruh daftar sesi belajar Anda.");
+                    btnKeRiwayat.setVisible(false);
+                    btnSegarkan.setVisible(true);
+                    btnTambahCepat.setVisible(true);
+                    break;
+                case HALAMAN_FORM:
+                default:
+                    lblJudulHalaman.setText("Form Sesi Belajar");
+                    lblSubjudulHalaman.setText("Rencanakan sesi belajar baru atau perbarui data sesi yang sudah ada.");
+                    btnKeRiwayat.setVisible(true);
+                    btnSegarkan.setVisible(false);
+                    btnTambahCepat.setVisible(false);
+                    break;
+            }
+
+            panelHalaman.revalidate();
+            panelHalaman.repaint();
+
+            // Sinkronkan data terbaru dari database setiap kali berpindah ke halaman pantau atau riwayat
+            if (HALAMAN_PROGRES.equals(namaHalaman)) {
+                muatDataPantauProgres();
+            } else if (HALAMAN_DURASI.equals(namaHalaman)) {
+                muatDataPantauLamaBelajar();
+            } else if (HALAMAN_RIWAYAT.equals(namaHalaman)) {
+                panelJadwal.mintaMuatData();
+            }
+        };
+
+        if (SwingUtilities.isEventDispatchThread()) {
+            switchTask.run();
+        } else {
+            SwingUtilities.invokeLater(switchTask);
+        }
+    }
+
+    // Menyegarkan data dari database sesuai halaman yang sedang aktif
+    private void segarkanHalamanAktif() {
+        if (HALAMAN_PROGRES.equals(halamanAktif)) {
+            muatDataPantauProgres();
+        } else if (HALAMAN_DURASI.equals(halamanAktif)) {
+            muatDataPantauLamaBelajar();
+        } else if (HALAMAN_RIWAYAT.equals(halamanAktif)) {
+            panelJadwal.mintaMuatData();
+        }
+    }
+
+    private void perbaruiInfoSinkronisasi(String teks) {
+        SwingUtilities.invokeLater(() -> {
+            lblSinkronisasi.setText(teks);
+            lblSinkronisasi.revalidate();
+            lblSinkronisasi.repaint();
+        });
+    }
+
+    // Menjalankan MuatJadwalThread untuk halaman Riwayat (mempertahankan signature method lama)
     public void muatJadwal(String filterJenis, String filterStatus, String keyword) {
+        final int token = seqRiwayat.incrementAndGet();
+        perbaruiInfoSinkronisasi("Memuat data Riwayat...");
+
         MuatJadwalThread thread = new MuatJadwalThread(
                 jadwalDAO,
                 filterJenis,
                 filterStatus,
                 keyword,
-                daftarSesi -> panelJadwal.tampilkanDaftarSesi(daftarSesi) // Dijalankan di EDT oleh MuatJadwalThread
+                daftarSesi -> {
+                    if (token != seqRiwayat.get()) {
+                        return;
+                    }
+                    panelJadwal.tampilkanDaftarSesi(daftarSesi);
+                    perbaruiInfoSinkronisasi("Sinkronisasi: " + LocalTime.now().format(FORMAT_JAM));
+                },
+                pesanError -> {
+                    if (token != seqRiwayat.get()) {
+                        return;
+                    }
+                    panelJadwal.tampilkanError(pesanError);
+                    perbaruiInfoSinkronisasi("Gagal sinkronisasi DB");
+                }
         );
-        thread.start(); // Memulai thread baru
+        thread.start();
+    }
+
+    // Menjalankan MuatJadwalThread untuk menyinkronkan halaman Pantau Progres dari database
+    public void muatDataPantauProgres() {
+        final int token = seqProgres.incrementAndGet();
+        panelProgres.tampilkanSedangMemuat();
+        perbaruiInfoSinkronisasi("Memuat data Progres...");
+
+        MuatJadwalThread thread = new MuatJadwalThread(
+                jadwalDAO,
+                "SEMUA",
+                "SEMUA",
+                "",
+                daftarSesi -> {
+                    if (token != seqProgres.get()) {
+                        return;
+                    }
+                    panelProgres.tampilkanDataProgres(daftarSesi);
+                    perbaruiInfoSinkronisasi("Sinkronisasi: " + LocalTime.now().format(FORMAT_JAM));
+                },
+                pesanError -> {
+                    if (token != seqProgres.get()) {
+                        return;
+                    }
+                    panelProgres.tampilkanError(pesanError);
+                    perbaruiInfoSinkronisasi("Gagal sinkronisasi DB");
+                }
+        );
+        thread.start();
+    }
+
+    // Menjalankan MuatJadwalThread untuk menyinkronkan halaman Pantau Lama Belajar dari database
+    public void muatDataPantauLamaBelajar() {
+        final int token = seqDurasi.incrementAndGet();
+        panelLamaBelajar.tampilkanSedangMemuat();
+        perbaruiInfoSinkronisasi("Memuat data Durasi...");
+
+        MuatJadwalThread thread = new MuatJadwalThread(
+                jadwalDAO,
+                "SEMUA",
+                "SEMUA",
+                "",
+                daftarSesi -> {
+                    if (token != seqDurasi.get()) {
+                        return;
+                    }
+                    panelLamaBelajar.tampilkanDataDurasi(daftarSesi);
+                    perbaruiInfoSinkronisasi("Sinkronisasi: " + LocalTime.now().format(FORMAT_JAM));
+                },
+                pesanError -> {
+                    if (token != seqDurasi.get()) {
+                        return;
+                    }
+                    panelLamaBelajar.tampilkanError(pesanError);
+                    perbaruiInfoSinkronisasi("Gagal sinkronisasi DB");
+                }
+        );
+        thread.start();
+    }
+
+    // Tombol navigasi sidebar khusus dengan indikator aktif di sisi kiri dan ikon vektor
+    private static class NavSidebarButton extends JButton {
+        private final StudyMateTheme.NavIconType iconType;
+        private boolean active = false;
+        private boolean hovered = false;
+
+        NavSidebarButton(String text, StudyMateTheme.NavIconType iconType) {
+            super(text);
+            this.iconType = iconType;
+            setHorizontalAlignment(SwingConstants.LEFT);
+            setFont(StudyMateTheme.FONT_BODY);
+            setForeground(StudyMateTheme.SIDEBAR_TEXT);
+            setIconTextGap(12);
+            setFocusPainted(false);
+            setBorderPainted(false);
+            setContentAreaFilled(false);
+            setOpaque(false);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setMargin(new Insets(10, 14, 10, 14));
+            setPreferredSize(new Dimension(224, 44));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+            perbaruiStyle();
+
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseEntered(MouseEvent e) {
+                    hovered = true;
+                    repaint();
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e) {
+                    hovered = false;
+                    repaint();
+                }
+            });
+        }
+
+        void setActive(boolean active) {
+            this.active = active;
+            perbaruiStyle();
+            revalidate();
+            repaint();
+        }
+
+        private void perbaruiStyle() {
+            Color iconColor = active ? Color.WHITE : StudyMateTheme.SIDEBAR_MUTED;
+            setIcon(new StudyMateTheme.VectorIcon(iconType, 18, iconColor));
+            setFont(active ? StudyMateTheme.FONT_BODY_BOLD : StudyMateTheme.FONT_BODY);
+            setForeground(active ? Color.WHITE : StudyMateTheme.SIDEBAR_TEXT);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            if (active) {
+                g2.setColor(StudyMateTheme.SIDEBAR_ACTIVE);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+                g2.setColor(StudyMateTheme.SIDEBAR_ACCENT);
+                g2.fillRoundRect(0, 8, 4, getHeight() - 16, 4, 4);
+            } else if (hovered) {
+                g2.setColor(StudyMateTheme.SIDEBAR_HOVER);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+            }
+
+            g2.dispose();
+            super.paintComponent(g);
+        }
     }
 }
