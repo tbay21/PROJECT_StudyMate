@@ -3,6 +3,11 @@ import java.awt.event.*;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.*;
+import javax.swing.border.AbstractBorder;
+import javax.swing.plaf.basic.BasicComboBoxUI;
+import javax.swing.plaf.basic.BasicComboPopup;
+import javax.swing.plaf.basic.BasicScrollBarUI;
+import javax.swing.plaf.basic.ComboPopup;
 import javax.swing.table.*;
 
 
@@ -23,17 +28,22 @@ public final class StudyMateTheme {
     public static final Color BG_SUBTLE = new Color(248, 250, 252);         // Slate 50
     public static final Color BORDER_SOFT = new Color(226, 232, 240);       // Slate 200
     public static final Color BORDER_INPUT = new Color(203, 213, 225);      // Slate 300
+    public static final Color BORDER_HOVER = new Color(148, 163, 184);      // Slate 400
+    public static final Color SHADOW_SOFT = new Color(15, 23, 42, 16);      // Bayangan tipis kartu
 
     public static final Color TEXT_PRIMARY = new Color(15, 23, 42);         // Slate 900
     public static final Color TEXT_SECONDARY = new Color(71, 85, 105);      // Slate 600
     public static final Color TEXT_MUTED = new Color(100, 116, 139);        // Slate 500
+    public static final Color TEXT_PLACEHOLDER = new Color(148, 163, 184);  // Slate 400
 
     public static final Color PRIMARY = new Color(79, 70, 229);             // Indigo 600
     public static final Color PRIMARY_HOVER = new Color(67, 56, 202);       // Indigo 700
+    public static final Color PRIMARY_PRESSED = new Color(55, 48, 163);     // Indigo 800
     public static final Color PRIMARY_SOFT = new Color(238, 242, 255);      // Indigo 50
 
     public static final Color SUCCESS = new Color(5, 150, 105);             // Emerald 600
     public static final Color SUCCESS_HOVER = new Color(4, 120, 87);        // Emerald 700
+    public static final Color SUCCESS_PRESSED = new Color(6, 95, 70);       // Emerald 800
     public static final Color SUCCESS_SOFT = new Color(236, 253, 245);      // Emerald 50
     public static final Color SUCCESS_TEXT = new Color(6, 95, 70);          // Emerald 800
 
@@ -43,6 +53,7 @@ public final class StudyMateTheme {
 
     public static final Color DANGER = new Color(220, 38, 38);              // Red 600
     public static final Color DANGER_HOVER = new Color(185, 28, 28);        // Red 700
+    public static final Color DANGER_PRESSED = new Color(153, 27, 27);      // Red 800
     public static final Color DANGER_SOFT = new Color(254, 242, 242);       // Red 50
     public static final Color DANGER_TEXT = new Color(153, 27, 27);         // Red 800
 
@@ -58,17 +69,29 @@ public final class StudyMateTheme {
     public static final Color PURPLE_SOFT = new Color(245, 243, 255);       // Violet 50
     public static final Color PURPLE_TEXT = new Color(91, 33, 182);         // Violet 800
 
+    public static final Color ORANGE = new Color(234, 88, 12);              // Orange 600 (TUGAS)
+    public static final Color ORANGE_SOFT = new Color(255, 247, 237);       // Orange 50
+    public static final Color ORANGE_TEXT = new Color(154, 52, 18);         // Orange 800
+
+    public static final Color ROSE = new Color(225, 29, 72);                // Rose 600 (QUIZ)
+    public static final Color ROSE_SOFT = new Color(255, 241, 242);         // Rose 50
+    public static final Color ROSE_TEXT = new Color(159, 18, 57);           // Rose 800
+
     // Skala tipografi konsisten
     private static final String FONT_FAMILY = resolveFontFamily();
+    private static final String MONO_FAMILY = resolveMonoFamily();
     public static final Font FONT_BRAND = new Font(FONT_FAMILY, Font.BOLD, 19);
     public static final Font FONT_PAGE_TITLE = new Font(FONT_FAMILY, Font.BOLD, 21);
     public static final Font FONT_SECTION_TITLE = new Font(FONT_FAMILY, Font.BOLD, 15);
+    public static final Font FONT_SUBSECTION = new Font(FONT_FAMILY, Font.BOLD, 13);
     public static final Font FONT_METRIC_VALUE = new Font(FONT_FAMILY, Font.BOLD, 24);
     public static final Font FONT_BODY = new Font(FONT_FAMILY, Font.PLAIN, 13);
     public static final Font FONT_BODY_BOLD = new Font(FONT_FAMILY, Font.BOLD, 13);
     public static final Font FONT_LABEL = new Font(FONT_FAMILY, Font.BOLD, 12);
     public static final Font FONT_CAPTION = new Font(FONT_FAMILY, Font.PLAIN, 12);
     public static final Font FONT_BADGE = new Font(FONT_FAMILY, Font.BOLD, 11);
+    public static final Font FONT_TIMER = new Font(MONO_FAMILY, Font.BOLD, 16);
+    public static final Font FONT_TIMER_SMALL = new Font(MONO_FAMILY, Font.BOLD, 13);
 
     private StudyMateTheme() {
     }
@@ -79,6 +102,14 @@ public final class StudyMateTheme {
             return "Segoe UI";
         }
         return "SansSerif";
+    }
+
+    private static String resolveMonoFamily() {
+        String os = System.getProperty("os.name", "").toLowerCase();
+        if (os.contains("win")) {
+            return "Consolas";
+        }
+        return Font.MONOSPACED;
     }
 
     // Menerapkan Look and Feel sistem dan default tipografi global secara aman
@@ -96,7 +127,12 @@ public final class StudyMateTheme {
         UIManager.put("TableHeader.font", FONT_LABEL);
         UIManager.put("OptionPane.messageFont", FONT_BODY);
         UIManager.put("OptionPane.buttonFont", FONT_BODY_BOLD);
+        UIManager.put("OptionPane.background", BG_SURFACE);
+        UIManager.put("Panel.background", BG_CANVAS);
         UIManager.put("ToolTip.font", FONT_CAPTION);
+        UIManager.put("ToolTip.background", SIDEBAR_BG);
+        UIManager.put("ToolTip.foreground", Color.WHITE);
+        UIManager.put("ToolTip.border", BorderFactory.createEmptyBorder(5, 9, 5, 9));
     }
 
     // Memformat durasi menit menjadi bentuk ramah dibaca (contoh: "1 jam 30 menit" / "45 menit")
@@ -117,28 +153,192 @@ public final class StudyMateTheme {
 
     // Memformat label jenis sesi agar lebih ramah dibaca di tampilan ringkasan
     public static String formatNamaJenisSesi(String jenis) {
-        if (jenis == null) {
+        if (jenis == null || jenis.trim().isEmpty()) {
             return "-";
         }
-        switch (jenis.toUpperCase()) {
-            case "PRAKTIKUM":
-                return "Praktikum";
-            case "REVIEW_UJIAN":
-                return "Review Ujian";
-            case "TEORI":
-                return "Teori";
-            default:
-                return jenis;
+        if ("SEMUA".equalsIgnoreCase(jenis.trim())) {
+            return "Semua Jenis";
+        }
+        return JenisSesi.fromDatabase(jenis).getLabelTampil();
+    }
+
+    // Border membulat halus untuk input dan kartu ringan
+    public static class RoundedLineBorder extends AbstractBorder {
+        private final Color color;
+        private final int thickness;
+        private final int radius;
+        private final Insets insets;
+
+        public RoundedLineBorder(Color color, int thickness, int radius, Insets padding) {
+            this.color = color;
+            this.thickness = thickness;
+            this.radius = radius;
+            this.insets = new Insets(
+                    padding.top + thickness,
+                    padding.left + thickness,
+                    padding.bottom + thickness,
+                    padding.right + thickness
+            );
+        }
+
+        @Override
+        public void paintBorder(Component c, Graphics g, int x, int y, int width, int height) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(color);
+            g2.setStroke(new BasicStroke(thickness));
+            int offset = thickness / 2;
+            g2.drawRoundRect(
+                    x + offset,
+                    y + offset,
+                    width - thickness - 1,
+                    height - thickness - 1,
+                    radius,
+                    radius
+            );
+            g2.dispose();
+        }
+
+        @Override
+        public Insets getBorderInsets(Component c) {
+            return (Insets) insets.clone();
+        }
+
+        @Override
+        public Insets getBorderInsets(Component c, Insets target) {
+            target.top = insets.top;
+            target.left = insets.left;
+            target.bottom = insets.bottom;
+            target.right = insets.right;
+            return target;
         }
     }
 
-    // Menambahkan styling konsisten pada JTextField dengan highlight border saat fokus
+    // Input teks modern dengan sudut membulat, placeholder, hover, focus ring, dan state error
+    public static class ModernTextField extends JTextField {
+        private String placeholder;
+        private boolean hovered = false;
+        private boolean errorState = false;
+
+        public ModernTextField(int columns, String placeholder) {
+            super(columns);
+            this.placeholder = placeholder;
+            setFont(FONT_BODY);
+            setForeground(TEXT_PRIMARY);
+            setBackground(Color.WHITE);
+            setCaretColor(PRIMARY);
+            setOpaque(false);
+            setPreferredSize(new Dimension(getPreferredSize().width, 36));
+            setBorder(BorderFactory.createEmptyBorder(6, 11, 6, 11));
+
+            addFocusListener(new FocusAdapter() {
+                @Override
+                public void focusGained(FocusEvent e) {
+                    repaint();
+                }
+
+                @Override
+                public void focusLost(FocusEvent e) {
+                    repaint();
+                }
+            });
+
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseEntered(MouseEvent e) {
+                    hovered = true;
+                    repaint();
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e) {
+                    hovered = false;
+                    repaint();
+                }
+            });
+        }
+
+        public void setPlaceholder(String placeholder) {
+            this.placeholder = placeholder;
+            repaint();
+        }
+
+        public void setErrorState(boolean error) {
+            if (this.errorState != error) {
+                this.errorState = error;
+                repaint();
+            }
+        }
+
+        public boolean isErrorState() {
+            return errorState;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+            Color bg = !isEnabled()
+                    ? BG_SUBTLE
+                    : (errorState ? new Color(255, 250, 250) : Color.WHITE);
+            g2.setColor(bg);
+            g2.fillRoundRect(1, 1, getWidth() - 2, getHeight() - 2, 10, 10);
+
+            g2.dispose();
+            super.paintComponent(g);
+
+            // Gambar placeholder jika input kosong
+            if ((getText() == null || getText().isEmpty()) && placeholder != null && !placeholder.isEmpty()) {
+                Graphics2D g2p = (Graphics2D) g.create();
+                g2p.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2p.setFont(getFont());
+                g2p.setColor(TEXT_PLACEHOLDER);
+                Insets ins = getInsets();
+                FontMetrics fm = g2p.getFontMetrics();
+                int y = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
+                g2p.drawString(placeholder, ins.left, y);
+                g2p.dispose();
+            }
+        }
+
+        @Override
+        protected void paintBorder(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            Color borderCol;
+            float strokeW = 1.2f;
+            if (errorState) {
+                borderCol = DANGER;
+                strokeW = 1.8f;
+            } else if (isFocusOwner()) {
+                borderCol = PRIMARY;
+                strokeW = 1.8f;
+            } else if (hovered && isEnabled()) {
+                borderCol = BORDER_HOVER;
+            } else {
+                borderCol = BORDER_INPUT;
+            }
+
+            g2.setColor(borderCol);
+            g2.setStroke(new BasicStroke(strokeW));
+            g2.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 10, 10);
+            g2.dispose();
+        }
+    }
+
+    // Menambahkan styling konsisten pada JTextField biasa dengan border membulat & highlight saat fokus
     public static void styleTextField(JTextField field) {
+        if (field instanceof ModernTextField) {
+            return;
+        }
         field.setFont(FONT_BODY);
         field.setForeground(TEXT_PRIMARY);
         field.setBackground(Color.WHITE);
         field.setCaretColor(PRIMARY);
-        field.setPreferredSize(new Dimension(field.getPreferredSize().width, 36));
+        field.setPreferredSize(new Dimension(field.getPreferredSize().width, 38));
         setFieldNormalBorder(field);
         field.addFocusListener(new FocusAdapter() {
             @Override
@@ -154,33 +354,324 @@ public final class StudyMateTheme {
     }
 
     public static void setFieldNormalBorder(JComponent comp) {
-        comp.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDER_INPUT, 1, true),
-                BorderFactory.createEmptyBorder(6, 10, 6, 10)
-        ));
+        if (comp instanceof ModernTextField) {
+            ((ModernTextField) comp).setErrorState(false);
+            return;
+        }
+        comp.setBorder(new RoundedLineBorder(BORDER_INPUT, 1, 10, new Insets(6, 10, 6, 10)));
     }
 
     public static void setFieldFocusBorder(JComponent comp) {
-        comp.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(PRIMARY, 2, true),
-                BorderFactory.createEmptyBorder(5, 9, 5, 9)
-        ));
+        if (comp instanceof ModernTextField) {
+            ((ModernTextField) comp).setErrorState(false);
+            return;
+        }
+        comp.setBorder(new RoundedLineBorder(PRIMARY, 2, 10, new Insets(5, 9, 5, 9)));
     }
 
     public static void setFieldErrorBorder(JComponent comp) {
-        comp.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(DANGER, 2, true),
-                BorderFactory.createEmptyBorder(5, 9, 5, 9)
-        ));
+        if (comp instanceof ModernTextField) {
+            ((ModernTextField) comp).setErrorState(true);
+            return;
+        }
+        comp.setBorder(new RoundedLineBorder(DANGER, 2, 10, new Insets(5, 9, 5, 9)));
     }
 
-    // Menambahkan styling konsisten pada JComboBox
+    // UI kustom JComboBox modern tanpa tombol kotak Windows/Metal klasik
+    private static class ModernComboBoxUI extends BasicComboBoxUI {
+        private boolean hovered = false;
+
+        @Override
+        protected void installListeners() {
+            super.installListeners();
+            comboBox.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseEntered(MouseEvent e) {
+                    hovered = true;
+                    comboBox.repaint();
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e) {
+                    hovered = false;
+                    comboBox.repaint();
+                }
+            });
+            comboBox.addFocusListener(new FocusAdapter() {
+                @Override
+                public void focusGained(FocusEvent e) {
+                    comboBox.repaint();
+                }
+
+                @Override
+                public void focusLost(FocusEvent e) {
+                    comboBox.repaint();
+                }
+            });
+        }
+
+        @Override
+        protected JButton createArrowButton() {
+            JButton btn = new JButton() {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    int w = getWidth();
+                    int h = getHeight();
+                    int cx = w / 2;
+                    int cy = h / 2;
+                    g2.setColor(comboBox.isEnabled() ? TEXT_SECONDARY : TEXT_PLACEHOLDER);
+                    g2.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    g2.drawLine(cx - 4, cy - 2, cx, cy + 2);
+                    g2.drawLine(cx, cy + 2, cx + 4, cy - 2);
+                    g2.dispose();
+                }
+            };
+            btn.setBorder(BorderFactory.createEmptyBorder());
+            btn.setContentAreaFilled(false);
+            btn.setFocusPainted(false);
+            btn.setOpaque(false);
+            btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            return btn;
+        }
+
+        @Override
+        protected ComboPopup createPopup() {
+            BasicComboPopup popup = new BasicComboPopup(comboBox) {
+                @Override
+                protected JScrollPane createScroller() {
+                    JScrollPane sc = super.createScroller();
+                    sc.setBorder(BorderFactory.createEmptyBorder());
+                    sc.getVerticalScrollBar().setUI(new ModernScrollBarUI());
+                    sc.getVerticalScrollBar().setPreferredSize(new Dimension(8, 0));
+                    return sc;
+                }
+            };
+            popup.setBorder(BorderFactory.createLineBorder(BORDER_SOFT, 1));
+            return popup;
+        }
+
+        @Override
+        public void paint(Graphics g, JComponent c) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            g2.setColor(c.isEnabled() ? Color.WHITE : BG_SUBTLE);
+            g2.fillRoundRect(1, 1, c.getWidth() - 2, c.getHeight() - 2, 10, 10);
+
+            Color borderCol = comboBox.isFocusOwner()
+                    ? PRIMARY
+                    : (hovered && c.isEnabled() ? BORDER_HOVER : BORDER_INPUT);
+            float strokeW = comboBox.isFocusOwner() ? 1.8f : 1.2f;
+            g2.setColor(borderCol);
+            g2.setStroke(new BasicStroke(strokeW));
+            g2.drawRoundRect(1, 1, c.getWidth() - 3, c.getHeight() - 3, 10, 10);
+            g2.dispose();
+
+            Rectangle r = rectangleForCurrentValue();
+            paintCurrentValue(g, r, false);
+        }
+
+        @Override
+        public void paintCurrentValue(Graphics g, Rectangle bounds, boolean hasFocus) {
+            ListCellRenderer<Object> renderer = comboBox.getRenderer();
+            Component c = renderer.getListCellRendererComponent(
+                    listBox, comboBox.getSelectedItem(), -1, false, false
+            );
+            c.setFont(comboBox.getFont());
+            if (c instanceof JComponent) {
+                ((JComponent) c).setOpaque(false);
+            }
+            c.setForeground(comboBox.isEnabled() ? TEXT_PRIMARY : TEXT_MUTED);
+            currentValuePane.paintComponent(
+                    g, c, comboBox, bounds.x + 2, bounds.y + 1, bounds.width - 4, bounds.height - 2, true
+            );
+        }
+    }
+
+    // Menambahkan styling modern pada JComboBox
     public static void styleComboBox(JComboBox<?> combo) {
         combo.setFont(FONT_BODY);
         combo.setForeground(TEXT_PRIMARY);
         combo.setBackground(Color.WHITE);
-        combo.setPreferredSize(new Dimension(combo.getPreferredSize().width, 36));
+        combo.setOpaque(false);
+        combo.setUI(new ModernComboBoxUI());
+        combo.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 4));
+        combo.setPreferredSize(new Dimension(Math.max(120, combo.getPreferredSize().width + 18), 36));
         combo.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        combo.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean isSelected, boolean cellHasFocus) {
+                JLabel lbl = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                lbl.setFont(FONT_BODY);
+                lbl.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
+                if (index >= 0) {
+                    lbl.setOpaque(true);
+                    lbl.setBackground(isSelected ? PRIMARY_SOFT : Color.WHITE);
+                    lbl.setForeground(isSelected ? PRIMARY : TEXT_PRIMARY);
+                } else {
+                    lbl.setOpaque(false);
+                    lbl.setForeground(TEXT_PRIMARY);
+                }
+                return lbl;
+            }
+        });
+    }
+
+    // Renderer ComboBox khusus Jenis Sesi dengan indikator titik warna
+    public static void applyJenisSesiComboRenderer(JComboBox<String> combo) {
+        combo.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean isSelected, boolean cellHasFocus) {
+                JLabel lbl = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                String raw = (value == null) ? "" : value.toString();
+                lbl.setFont(FONT_BODY);
+                lbl.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
+                lbl.setIconTextGap(8);
+
+                if ("SEMUA".equalsIgnoreCase(raw)) {
+                    lbl.setText("Semua Jenis");
+                    lbl.setIcon(new DotIcon(TEXT_MUTED, 8));
+                } else {
+                    JenisSesi js = JenisSesi.fromDatabase(raw);
+                    lbl.setText(js.getLabelTampil() + " (" + js.getKode() + ")");
+                    lbl.setIcon(new DotIcon(colorForJenisSesi(js.getKode()), 9));
+                }
+
+                if (index >= 0) {
+                    lbl.setOpaque(true);
+                    lbl.setBackground(isSelected ? PRIMARY_SOFT : Color.WHITE);
+                    lbl.setForeground(isSelected ? PRIMARY : TEXT_PRIMARY);
+                } else {
+                    lbl.setOpaque(false);
+                    lbl.setForeground(TEXT_PRIMARY);
+                }
+                return lbl;
+            }
+        });
+    }
+
+    // Renderer ComboBox khusus Status (BELUM / SELESAI / SEMUA) dengan titik warna
+    public static void applyStatusComboRenderer(JComboBox<String> combo) {
+        combo.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean isSelected, boolean cellHasFocus) {
+                JLabel lbl = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                String raw = (value == null) ? "" : value.toString();
+                lbl.setFont(FONT_BODY);
+                lbl.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
+                lbl.setIconTextGap(8);
+
+                if ("SELESAI".equalsIgnoreCase(raw)) {
+                    lbl.setText("Selesai (SELESAI)");
+                    lbl.setIcon(new DotIcon(SUCCESS, 9));
+                } else if ("BELUM".equalsIgnoreCase(raw)) {
+                    lbl.setText("Belum Selesai (BELUM)");
+                    lbl.setIcon(new DotIcon(WARNING, 9));
+                } else {
+                    lbl.setText("Semua Status");
+                    lbl.setIcon(new DotIcon(TEXT_MUTED, 8));
+                }
+
+                if (index >= 0) {
+                    lbl.setOpaque(true);
+                    lbl.setBackground(isSelected ? PRIMARY_SOFT : Color.WHITE);
+                    lbl.setForeground(isSelected ? PRIMARY : TEXT_PRIMARY);
+                } else {
+                    lbl.setOpaque(false);
+                    lbl.setForeground(TEXT_PRIMARY);
+                }
+                return lbl;
+            }
+        });
+    }
+
+    // Ikon titik warna bulat kecil untuk renderer dropdown & legenda
+    public static class DotIcon implements Icon {
+        private final Color color;
+        private final int size;
+
+        public DotIcon(Color color, int size) {
+            this.color = color;
+            this.size = size;
+        }
+
+        @Override
+        public int getIconWidth() {
+            return size;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return size;
+        }
+
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(color);
+            g2.fillOval(x, y, size, size);
+            g2.dispose();
+        }
+    }
+
+    // Scrollbar modern tipis dan membulat tanpa tombol panah lawas
+    private static class ModernScrollBarUI extends BasicScrollBarUI {
+        @Override
+        protected void configureScrollBarColors() {
+            thumbColor = new Color(148, 163, 184, 150);
+            thumbDarkShadowColor = thumbColor;
+            thumbHighlightColor = thumbColor;
+            thumbLightShadowColor = thumbColor;
+            trackColor = new Color(0, 0, 0, 0);
+        }
+
+        @Override
+        protected JButton createDecreaseButton(int orientation) {
+            return createZeroButton();
+        }
+
+        @Override
+        protected JButton createIncreaseButton(int orientation) {
+            return createZeroButton();
+        }
+
+        private JButton createZeroButton() {
+            JButton btn = new JButton();
+            btn.setPreferredSize(new Dimension(0, 0));
+            btn.setMinimumSize(new Dimension(0, 0));
+            btn.setMaximumSize(new Dimension(0, 0));
+            return btn;
+        }
+
+        @Override
+        protected void paintTrack(Graphics g, JComponent c, Rectangle trackBounds) {
+            // Track transparan agar minimalis
+        }
+
+        @Override
+        protected void paintThumb(Graphics g, JComponent c, Rectangle thumbBounds) {
+            if (thumbBounds.isEmpty() || !scrollbar.isEnabled()) {
+                return;
+            }
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(isThumbRollover() ? new Color(100, 116, 139, 190) : new Color(148, 163, 184, 130));
+            g2.fillRoundRect(
+                    thumbBounds.x + 1,
+                    thumbBounds.y + 1,
+                    Math.max(4, thumbBounds.width - 2),
+                    Math.max(4, thumbBounds.height - 2),
+                    8,
+                    8
+            );
+            g2.dispose();
+        }
     }
 
     // Menambahkan styling modern pada JScrollPane agar border rapi dan scroll halus
@@ -189,6 +680,10 @@ public final class StudyMateTheme {
         scrollPane.getViewport().setBackground(Color.WHITE);
         scrollPane.getVerticalScrollBar().setUnitIncrement(16);
         scrollPane.getHorizontalScrollBar().setUnitIncrement(16);
+        scrollPane.getVerticalScrollBar().setUI(new ModernScrollBarUI());
+        scrollPane.getHorizontalScrollBar().setUI(new ModernScrollBarUI());
+        scrollPane.getVerticalScrollBar().setPreferredSize(new Dimension(9, 0));
+        scrollPane.getHorizontalScrollBar().setPreferredSize(new Dimension(0, 9));
     }
 
     // Menambahkan styling modern pada JScrollPane transparan (untuk scroll halaman/konten kartu)
@@ -197,6 +692,45 @@ public final class StudyMateTheme {
         scrollPane.setOpaque(false);
         scrollPane.getViewport().setOpaque(false);
         scrollPane.getVerticalScrollBar().setUnitIncrement(18);
+        scrollPane.getVerticalScrollBar().setUI(new ModernScrollBarUI());
+        scrollPane.getVerticalScrollBar().setPreferredSize(new Dimension(9, 0));
+        scrollPane.getVerticalScrollBar().setOpaque(false);
+    }
+
+    // Helper pembuat header bagian form yang rapi dengan nomor langkah
+    public static JPanel buatHeaderBagianForm(String nomor, String judul, String subjudul) {
+        JPanel wrap = new JPanel(new BorderLayout(10, 0));
+        wrap.setOpaque(false);
+        wrap.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER_SOFT),
+                BorderFactory.createEmptyBorder(2, 0, 8, 0)
+        ));
+
+        PillBadge badgeNum = new PillBadge(nomor, PRIMARY_SOFT, PRIMARY);
+        badgeNum.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
+        JPanel badgeHold = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
+        badgeHold.setOpaque(false);
+        badgeHold.add(badgeNum);
+
+        JPanel teks = new JPanel();
+        teks.setOpaque(false);
+        teks.setLayout(new BoxLayout(teks, BoxLayout.Y_AXIS));
+
+        JLabel lblJudul = new JLabel(judul);
+        lblJudul.setFont(FONT_SUBSECTION);
+        lblJudul.setForeground(TEXT_PRIMARY);
+        teks.add(lblJudul);
+
+        if (subjudul != null && !subjudul.isEmpty()) {
+            JLabel lblSub = new JLabel(subjudul);
+            lblSub.setFont(FONT_CAPTION);
+            lblSub.setForeground(TEXT_MUTED);
+            teks.add(lblSub);
+        }
+
+        wrap.add(badgeHold, BorderLayout.WEST);
+        wrap.add(teks, BorderLayout.CENTER);
+        return wrap;
     }
 
     // Menambahkan styling modern pada JTable beserta header dan zebra stripes
@@ -204,7 +738,7 @@ public final class StudyMateTheme {
         table.setFont(FONT_BODY);
         table.setForeground(TEXT_PRIMARY);
         table.setBackground(Color.WHITE);
-        table.setRowHeight(36);
+        table.setRowHeight(38);
         table.setShowVerticalLines(false);
         table.setShowHorizontalLines(true);
         table.setGridColor(BORDER_SOFT);
@@ -267,57 +801,81 @@ public final class StudyMateTheme {
         }
     }
 
-    // Renderer badge berwarna (pill) untuk kolom Jenis Sesi atau Status di JTable
+    // Renderer badge berwarna (pill) yang langsung menggambar pill secara native di JTable (cepat & anti-blank)
     public static class BadgeCellRenderer extends DefaultTableCellRenderer {
         private final boolean modeStatus;
+        private Color pillBg = BG_SUBTLE;
+        private Color pillFg = TEXT_SECONDARY;
+        private Color cellBg = Color.WHITE;
+        private String pillText = "";
 
         public BadgeCellRenderer(boolean modeStatus) {
             this.modeStatus = modeStatus;
+            setOpaque(true);
+            setHorizontalAlignment(SwingConstants.CENTER);
         }
 
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
                                                        boolean hasFocus, int row, int column) {
             String teks = (value == null) ? "" : value.toString();
-            Color bgBadge = BG_SUBTLE;
-            Color fgBadge = TEXT_SECONDARY;
-            String labelTampil = teks;
 
             if (modeStatus) {
                 if ("SELESAI".equalsIgnoreCase(teks)) {
-                    bgBadge = SUCCESS_SOFT;
-                    fgBadge = SUCCESS_TEXT;
-                    labelTampil = "SELESAI";
+                    pillBg = SUCCESS_SOFT;
+                    pillFg = SUCCESS_TEXT;
+                    pillText = "SELESAI";
                 } else if (teks.toUpperCase().contains("TERLAMBAT")) {
-                    bgBadge = DANGER_SOFT;
-                    fgBadge = DANGER_TEXT;
-                    labelTampil = "TERLAMBAT";
+                    pillBg = DANGER_SOFT;
+                    pillFg = DANGER_TEXT;
+                    pillText = "TERLAMBAT";
                 } else {
-                    bgBadge = WARNING_SOFT;
-                    fgBadge = WARNING_TEXT;
-                    labelTampil = "BELUM";
+                    pillBg = WARNING_SOFT;
+                    pillFg = WARNING_TEXT;
+                    pillText = "BELUM";
                 }
             } else {
-                if ("PRAKTIKUM".equalsIgnoreCase(teks)) {
-                    bgBadge = TEAL_SOFT;
-                    fgBadge = TEAL_TEXT;
-                    labelTampil = "PRAKTIKUM";
-                } else if ("REVIEW_UJIAN".equalsIgnoreCase(teks)) {
-                    bgBadge = PURPLE_SOFT;
-                    fgBadge = PURPLE_TEXT;
-                    labelTampil = "REVIEW UJIAN";
-                } else {
-                    bgBadge = INFO_SOFT;
-                    fgBadge = INFO_TEXT;
-                    labelTampil = "TEORI";
-                }
+                JenisSesi js = JenisSesi.fromDatabase(teks);
+                pillBg = softColorForJenisSesi(js.getKode());
+                pillFg = textColorForJenisSesi(js.getKode());
+                pillText = js.getLabelTampil().toUpperCase();
             }
 
-            JPanel wrapper = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 6));
-            wrapper.setOpaque(true);
-            wrapper.setBackground(isSelected ? PRIMARY_SOFT : (row % 2 == 0 ? Color.WHITE : BG_SUBTLE));
-            wrapper.add(new PillBadge(labelTampil, bgBadge, fgBadge));
-            return wrapper;
+            cellBg = isSelected ? PRIMARY_SOFT : (row % 2 == 0 ? Color.WHITE : BG_SUBTLE);
+            setBackground(cellBg);
+            setForeground(pillFg);
+            setText("");
+            return this;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+            // Latar sel tabel
+            g2.setColor(cellBg);
+            g2.fillRect(0, 0, getWidth(), getHeight());
+
+            // Ukuran & posisi pill tepat di tengah sel
+            g2.setFont(FONT_BADGE);
+            FontMetrics fm = g2.getFontMetrics();
+            int textW = fm.stringWidth(pillText);
+            int pillW = Math.min(getWidth() - 10, textW + 18);
+            int pillH = 22;
+            int px = (getWidth() - pillW) / 2;
+            int py = (getHeight() - pillH) / 2;
+
+            g2.setColor(pillBg);
+            g2.fillRoundRect(px, py, pillW, pillH, pillH, pillH);
+
+            g2.setColor(pillFg);
+            int tx = px + (pillW - textW) / 2;
+            int ty = py + (pillH - fm.getHeight()) / 2 + fm.getAscent();
+            g2.drawString(pillText, tx, ty);
+
+            g2.dispose();
         }
     }
 
@@ -331,7 +889,7 @@ public final class StudyMateTheme {
             setFont(FONT_BADGE);
             setForeground(fg);
             setOpaque(false);
-            setBorder(BorderFactory.createEmptyBorder(3, 10, 3, 10));
+            setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
         }
 
         public void setBadgeColors(Color bg, Color fg) {
@@ -379,13 +937,13 @@ public final class StudyMateTheme {
         }
     }
 
-    // Panel kartu dengan sudut membulat dan border tipis modern
+    // Panel kartu dengan sudut membulat, bayangan lembut, dan border tipis modern
     public static class RoundedPanel extends JPanel {
         private final int radius;
         private Color borderColor;
 
         public RoundedPanel() {
-            this(12, BG_SURFACE, BORDER_SOFT);
+            this(14, BG_SURFACE, BORDER_SOFT);
         }
 
         public RoundedPanel(int radius, Color bg, Color borderColor) {
@@ -404,11 +962,20 @@ public final class StudyMateTheme {
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int w = getWidth();
+            int h = getHeight();
+
+            // Garis bayangan lembut di tepi bawah untuk kedalaman visual kartu
+            if (BG_SURFACE.equals(getBackground()) && h > 4) {
+                g2.setColor(SHADOW_SOFT);
+                g2.fillRoundRect(1, 2, w - 2, h - 2, radius, radius);
+            }
+
             g2.setColor(getBackground());
-            g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, radius, radius);
+            g2.fillRoundRect(0, 0, w - 1, h - 2, radius, radius);
             if (borderColor != null) {
                 g2.setColor(borderColor);
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, radius, radius);
+                g2.drawRoundRect(0, 0, w - 1, h - 2, radius, radius);
             }
             g2.dispose();
             super.paintComponent(g);
@@ -424,24 +991,26 @@ public final class StudyMateTheme {
         CHIP
     }
 
-    // Tombol kustom modern dengan efek hover, sudut membulat, dan dukungan disabled state
+    // Tombol kustom modern dengan efek hover, pressed, selected chip, sudut membulat, dan dukungan disabled state
     public static class ModernButton extends JButton {
         private final ButtonVariant variant;
         private boolean hovered = false;
+        private boolean pressed = false;
+        private boolean selectedChip = false;
 
         public ModernButton(String text, ButtonVariant variant) {
             super(text);
             this.variant = variant;
-            setFont(variant == ButtonVariant.CHIP ? FONT_CAPTION : FONT_BODY_BOLD);
+            setFont(variant == ButtonVariant.CHIP ? FONT_LABEL : FONT_BODY_BOLD);
             setFocusPainted(false);
             setBorderPainted(false);
             setContentAreaFilled(false);
             setOpaque(false);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             if (variant == ButtonVariant.CHIP) {
-                setMargin(new Insets(4, 10, 4, 10));
+                setMargin(new Insets(4, 9, 4, 9));
             } else {
-                setMargin(new Insets(8, 16, 8, 16));
+                setMargin(new Insets(8, 15, 8, 15));
             }
             applyForeground();
 
@@ -457,9 +1026,35 @@ public final class StudyMateTheme {
                 @Override
                 public void mouseExited(MouseEvent e) {
                     hovered = false;
+                    pressed = false;
+                    repaint();
+                }
+
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    if (isEnabled()) {
+                        pressed = true;
+                        repaint();
+                    }
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    pressed = false;
                     repaint();
                 }
             });
+        }
+
+        public void setSelectedChip(boolean selected) {
+            if (this.selectedChip != selected) {
+                this.selectedChip = selected;
+                repaint();
+            }
+        }
+
+        public boolean isSelectedChip() {
+            return selectedChip;
         }
 
         private void applyForeground() {
@@ -470,7 +1065,7 @@ public final class StudyMateTheme {
                     setForeground(Color.WHITE);
                     break;
                 case CHIP:
-                    setForeground(PRIMARY);
+                    setForeground(selectedChip ? Color.WHITE : PRIMARY);
                     break;
                 case SECONDARY:
                 default:
@@ -484,6 +1079,7 @@ public final class StudyMateTheme {
             super.setEnabled(enabled);
             if (!enabled) {
                 hovered = false;
+                pressed = false;
             }
             setCursor(enabled ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
             repaint();
@@ -504,32 +1100,38 @@ public final class StudyMateTheme {
             } else {
                 switch (variant) {
                     case PRIMARY:
-                        bg = hovered ? PRIMARY_HOVER : PRIMARY;
+                        bg = pressed ? PRIMARY_PRESSED : (hovered ? PRIMARY_HOVER : PRIMARY);
                         fg = Color.WHITE;
                         break;
                     case SUCCESS:
-                        bg = hovered ? SUCCESS_HOVER : SUCCESS;
+                        bg = pressed ? SUCCESS_PRESSED : (hovered ? SUCCESS_HOVER : SUCCESS);
                         fg = Color.WHITE;
                         break;
                     case DANGER:
-                        bg = hovered ? DANGER_HOVER : DANGER;
+                        bg = pressed ? DANGER_PRESSED : (hovered ? DANGER_HOVER : DANGER);
                         fg = Color.WHITE;
                         break;
                     case CHIP:
-                        bg = hovered ? new Color(224, 231, 255) : PRIMARY_SOFT;
-                        border = new Color(199, 210, 254);
-                        fg = PRIMARY;
+                        if (selectedChip) {
+                            bg = pressed ? PRIMARY_PRESSED : (hovered ? PRIMARY_HOVER : PRIMARY);
+                            border = PRIMARY;
+                            fg = Color.WHITE;
+                        } else {
+                            bg = pressed ? new Color(199, 210, 254) : (hovered ? new Color(224, 231, 255) : PRIMARY_SOFT);
+                            border = new Color(199, 210, 254);
+                            fg = PRIMARY;
+                        }
                         break;
                     case SECONDARY:
                     default:
-                        bg = hovered ? BG_SUBTLE : Color.WHITE;
-                        border = BORDER_INPUT;
+                        bg = pressed ? BORDER_SOFT : (hovered ? BG_SUBTLE : Color.WHITE);
+                        border = hovered ? BORDER_HOVER : BORDER_INPUT;
                         fg = TEXT_PRIMARY;
                         break;
                 }
             }
 
-            int arc = (variant == ButtonVariant.CHIP) ? 14 : 10;
+            int arc = (variant == ButtonVariant.CHIP) ? 16 : 10;
             g2.setColor(bg);
             g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
             if (border != null) {
@@ -785,7 +1387,6 @@ public final class StudyMateTheme {
                 // Baris label kiri dan nilai kanan
                 g2.setFont(FONT_BODY_BOLD);
                 g2.setColor(TEXT_PRIMARY);
-                FontMetrics fmBold = g2.getFontMetrics();
                 g2.drawString(item.label, padX, y + 14);
 
                 g2.setFont(FONT_LABEL);
@@ -863,7 +1464,6 @@ public final class StudyMateTheme {
                     g2.fillRoundRect(0, 0, size, size, 10, 10);
                     g2.setColor(Color.WHITE);
                     g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                    // Bentuk buku terbuka minimalis
                     int mid = size / 2;
                     g2.drawRoundRect(6, 7, mid - 7, size - 14, 3, 3);
                     g2.drawRoundRect(mid + 1, 7, mid - 7, size - 14, 3, 3);
@@ -932,14 +1532,54 @@ public final class StudyMateTheme {
         return WARNING;
     }
 
-    // Warna konsisten untuk setiap jenis sesi
+    // Warna aksen konsisten untuk setiap jenis sesi
     public static Color colorForJenisSesi(String jenis) {
-        if ("PRAKTIKUM".equalsIgnoreCase(jenis)) {
-            return TEAL;
+        switch (JenisSesi.fromDatabase(jenis)) {
+            case PRAKTIKUM:
+                return TEAL;
+            case REVIEW_UJIAN:
+                return PURPLE;
+            case TUGAS:
+                return ORANGE;
+            case QUIZ:
+                return ROSE;
+            case TEORI:
+            default:
+                return INFO;
         }
-        if ("REVIEW_UJIAN".equalsIgnoreCase(jenis)) {
-            return PURPLE;
+    }
+
+    // Warna latar pill lembut untuk setiap jenis sesi
+    public static Color softColorForJenisSesi(String jenis) {
+        switch (JenisSesi.fromDatabase(jenis)) {
+            case PRAKTIKUM:
+                return TEAL_SOFT;
+            case REVIEW_UJIAN:
+                return PURPLE_SOFT;
+            case TUGAS:
+                return ORANGE_SOFT;
+            case QUIZ:
+                return ROSE_SOFT;
+            case TEORI:
+            default:
+                return INFO_SOFT;
         }
-        return INFO;
+    }
+
+    // Warna teks pill kontras tinggi untuk setiap jenis sesi
+    public static Color textColorForJenisSesi(String jenis) {
+        switch (JenisSesi.fromDatabase(jenis)) {
+            case PRAKTIKUM:
+                return TEAL_TEXT;
+            case REVIEW_UJIAN:
+                return PURPLE_TEXT;
+            case TUGAS:
+                return ORANGE_TEXT;
+            case QUIZ:
+                return ROSE_TEXT;
+            case TEORI:
+            default:
+                return INFO_TEXT;
+        }
     }
 }

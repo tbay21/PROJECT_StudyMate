@@ -5,7 +5,7 @@ import java.sql.SQLException; // Mengimpor SQLException untuk menangani error te
 // Kelas utilitas untuk mengatur koneksi ke database MySQL studymate_db
 public class KoneksiDB {
     // Alamat JDBC menuju database studymate_db di localhost port 3306
-    private static final String URL = "jdbc:mysql://localhost:3306/studymate_db?useSSL=false&serverTimezone=UTC";
+    private static final String URL = "jdbc:mysql://localhost:3306/studymate_db";
     // Username default MySQL pada XAMPP
     private static final String USER = "root";
     // Password default MySQL pada XAMPP (kosong)

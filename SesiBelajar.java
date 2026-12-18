@@ -1,23 +1,36 @@
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 // Abstract class sebagai kerangka induk semua jenis sesi belajar dan mengimplementasi DapatDipantau
 public abstract class SesiBelajar implements DapatDipantau {
+    // Waktu tenggat bawaan jika data lama hanya menyimpan tanggal (YYYY-MM-DD)
+    public static final LocalTime WAKTU_TENGGAT_DEFAULT = LocalTime.of(23, 59);
+
     // Atribut dasar yang dimiliki semua sesi belajar (encapsulation dengan private + getter/setter)
     private int idSesi;
     private String mataKuliah;
     private String topik;
     private LocalDate tanggalJadwal;
+    private LocalTime waktuTenggat;
     private int durasiMenit;
     private String catatanKhusus;
     private String status;
 
-    // Constructor utama untuk menginisialisasi data sesi sekaligus menjalankan validasi setter
+    // Constructor kompatibel (tanpa waktu tenggat -> default 23:59)
     public SesiBelajar(int idSesi, String mataKuliah, String topik, LocalDate tanggalJadwal,
                        int durasiMenit, String catatanKhusus, String status) {
+        this(idSesi, mataKuliah, topik, tanggalJadwal, WAKTU_TENGGAT_DEFAULT, durasiMenit, catatanKhusus, status);
+    }
+
+    // Constructor lengkap untuk menginisialisasi data sesi beserta waktu tenggat & validasi setter
+    public SesiBelajar(int idSesi, String mataKuliah, String topik, LocalDate tanggalJadwal,
+                       LocalTime waktuTenggat, int durasiMenit, String catatanKhusus, String status) {
         setIdSesi(idSesi);
         setMataKuliah(mataKuliah);
         setTopik(topik);
         setTanggalJadwal(tanggalJadwal);
+        setWaktuTenggat(waktuTenggat);
         setDurasiMenit(durasiMenit);
         setCatatanKhusus(catatanKhusus);
         setStatus(status);
@@ -72,6 +85,26 @@ public abstract class SesiBelajar implements DapatDipantau {
         this.tanggalJadwal = tanggalJadwal;
     }
 
+    // Mengambil jam & menit tenggat sesi
+    public LocalTime getWaktuTenggat() {
+        return (waktuTenggat != null) ? waktuTenggat : WAKTU_TENGGAT_DEFAULT;
+    }
+
+    // Mengatur waktu tenggat (jika null otomatis memakai bawaan 23:59)
+    public void setWaktuTenggat(LocalTime waktuTenggat) {
+        this.waktuTenggat = (waktuTenggat != null) ? waktuTenggat.withNano(0) : WAKTU_TENGGAT_DEFAULT;
+    }
+
+    // Menggabungkan tanggal jadwal dan waktu tenggat menjadi LocalDateTime target
+    public LocalDateTime getTenggatWaktu() {
+        return LocalDateTime.of(tanggalJadwal, getWaktuTenggat());
+    }
+
+    // Mengambil enum JenisSesi sesuai nilai jenis sesi subclass
+    public JenisSesi getJenisSesiEnum() {
+        return JenisSesi.fromDatabase(getJenisSesi());
+    }
+
     // Mengambil durasi belajar dalam satuan menit
     public int getDurasiMenit() {
         return durasiMenit;
@@ -108,9 +141,15 @@ public abstract class SesiBelajar implements DapatDipantau {
         this.status = status.toUpperCase();
     }
 
-    // Mengecek apakah sesi belum selesai namun tanggal jadwalnya sudah lewat dari hari ini
+    // Mengecek apakah sesi belum selesai namun tenggat waktunya sudah lewat dari sekarang
     public boolean isTerlambat() {
-        return !isSelesai() && tanggalJadwal.isBefore(LocalDate.now());
+        return isTerlambat(LocalDateTime.now());
+    }
+
+    // Mengecek keterlambatan terhadap waktu acuan tertentu (untuk evaluasi timer realtime & pengujian)
+    public boolean isTerlambat(LocalDateTime acuan) {
+        LocalDateTime waktuAcuan = (acuan != null) ? acuan : LocalDateTime.now();
+        return !isSelesai() && waktuAcuan.isAfter(getTenggatWaktu());
     }
 
     // Implementasi method dari interface DapatDipantau untuk menandai selesai

@@ -7,7 +7,7 @@ import javax.swing.*;
 import javax.swing.table.*;
 
 
-// Panel halaman Pantau Lama Belajar untuk memantau akumulasi durasi berdasarkan mata kuliah, jenis sesi, dan status
+// Panel halaman Pantau Lama Belajar untuk memantau akumulasi durasi berdasarkan mata kuliah, 5 jenis sesi, dan status
 public class PanelPantauLamaBelajar extends JPanel {
 
     private static final DateTimeFormatter FORMAT_JAM = DateTimeFormatter.ofPattern("HH:mm:ss");
@@ -44,6 +44,13 @@ public class PanelPantauLamaBelajar extends JPanel {
         }
     }
 
+    // Kelas internal untuk akumulasi durasi per jenis sesi (TEORI, PRAKTIKUM, REVIEW_UJIAN, TUGAS, QUIZ)
+    private static class AkumulasiJenis {
+        int menit;
+        int jumlahSesi;
+        double beban;
+    }
+
     public PanelPantauLamaBelajar() {
         initKomponen();
     }
@@ -73,7 +80,8 @@ public class PanelPantauLamaBelajar extends JPanel {
         lblCakupan.setForeground(StudyMateTheme.TEXT_SECONDARY);
         cmbCakupanStatus = new JComboBox<>(new String[]{"SEMUA", "SELESAI", "BELUM"});
         StudyMateTheme.styleComboBox(cmbCakupanStatus);
-        cmbCakupanStatus.setPreferredSize(new Dimension(115, 32));
+        StudyMateTheme.applyStatusComboRenderer(cmbCakupanStatus);
+        cmbCakupanStatus.setPreferredSize(new Dimension(170, 34));
         cmbCakupanStatus.addActionListener(e -> renderUlangAnalitik());
         scopeCard.add(lblCakupan);
         scopeCard.add(cmbCakupanStatus);
@@ -97,16 +105,16 @@ public class PanelPantauLamaBelajar extends JPanel {
         gridKpi.add(cardDurasiBelum);
         gridKpi.add(cardRataDanBeban);
 
-        // 3. Grid 2 Grafik Samping-Menyamping: Berdasarkan Jenis Sesi & Berdasarkan Status
+        // 3. Grid 2 Grafik Samping-Menyamping: Berdasarkan 5 Jenis Sesi & Berdasarkan Status
         JPanel gridGrafik = new JPanel(new GridLayout(1, 2, 16, 0));
         gridGrafik.setOpaque(false);
         gridGrafik.setAlignmentX(LEFT_ALIGNMENT);
-        gridGrafik.setMaximumSize(new Dimension(Integer.MAX_VALUE, 310));
+        gridGrafik.setMaximumSize(new Dimension(Integer.MAX_VALUE, 430));
 
         chartJenisSesi = new StudyMateTheme.HorizontalBarChartPanel("Belum ada data durasi per jenis sesi.");
         JPanel cardJenis = buatKartuGrafik(
                 "Akumulasi Durasi per Jenis Sesi",
-                "Perbandingan total menit belajar untuk Teori, Praktikum, dan Review Ujian.",
+                "Perbandingan menit belajar: Teori, Praktikum, Review Ujian, Tugas & Quiz.",
                 chartJenisSesi
         );
 
@@ -252,7 +260,7 @@ public class PanelPantauLamaBelajar extends JPanel {
         });
     }
 
-    // Menghitung ulang KPI, grafik jenis/status/mata kuliah, dan tabel berdasarkan cakupan status aktif
+    // Menghitung ulang KPI, grafik 5 jenis sesi/status/mata kuliah, dan tabel berdasarkan cakupan status aktif
     private void renderUlangAnalitik() {
         String cakupan = (String) cmbCakupanStatus.getSelectedItem();
         if (cakupan == null) {
@@ -302,12 +310,10 @@ public class PanelPantauLamaBelajar extends JPanel {
         int totalMenitFilter = 0;
         double totalBebanFilter = 0.0;
 
-        int menitTeori = 0, sesiTeori = 0;
-        double bebanTeori = 0.0;
-        int menitPraktikum = 0, sesiPraktikum = 0;
-        double bebanPraktikum = 0.0;
-        int menitReview = 0, sesiReview = 0;
-        double bebanReview = 0.0;
+        Map<JenisSesi, AkumulasiJenis> petaJenis = new EnumMap<>(JenisSesi.class);
+        for (JenisSesi js : JenisSesi.values()) {
+            petaJenis.put(js, new AkumulasiJenis());
+        }
 
         Map<String, AkumulasiMatkul> petaMatkul = new LinkedHashMap<>();
 
@@ -317,24 +323,10 @@ public class PanelPantauLamaBelajar extends JPanel {
             totalMenitFilter += durasi;
             totalBebanFilter += beban;
 
-            switch (sesi.getJenisSesi().toUpperCase()) {
-                case "PRAKTIKUM":
-                    menitPraktikum += durasi;
-                    sesiPraktikum++;
-                    bebanPraktikum += beban;
-                    break;
-                case "REVIEW_UJIAN":
-                    menitReview += durasi;
-                    sesiReview++;
-                    bebanReview += beban;
-                    break;
-                case "TEORI":
-                default:
-                    menitTeori += durasi;
-                    sesiTeori++;
-                    bebanTeori += beban;
-                    break;
-            }
+            AkumulasiJenis aj = petaJenis.get(sesi.getJenisSesiEnum());
+            aj.menit += durasi;
+            aj.jumlahSesi++;
+            aj.beban += beban;
 
             AkumulasiMatkul am = petaMatkul.computeIfAbsent(sesi.getMataKuliah(), AkumulasiMatkul::new);
             am.jumlahSesi++;
@@ -368,24 +360,19 @@ public class PanelPantauLamaBelajar extends JPanel {
                 "Total beban: " + String.format("%.2f poin", totalBebanFilter)
         );
 
-        // Grafik 1: Jenis Sesi
+        // Grafik 1: Seluruh 5 Jenis Sesi (TEORI, PRAKTIKUM, REVIEW_UJIAN, TUGAS, QUIZ)
         List<StudyMateTheme.BarItem> itemJenis = new ArrayList<>();
         if (totalMenitFilter > 0) {
-            itemJenis.add(buatBarItem(
-                    "Teori", menitTeori, totalMenitFilter,
-                    sesiTeori + " sesi  •  Beban " + String.format("%.2f", bebanTeori),
-                    StudyMateTheme.INFO
-            ));
-            itemJenis.add(buatBarItem(
-                    "Praktikum", menitPraktikum, totalMenitFilter,
-                    sesiPraktikum + " sesi  •  Beban " + String.format("%.2f", bebanPraktikum),
-                    StudyMateTheme.TEAL
-            ));
-            itemJenis.add(buatBarItem(
-                    "Review Ujian", menitReview, totalMenitFilter,
-                    sesiReview + " sesi  •  Beban " + String.format("%.2f", bebanReview),
-                    StudyMateTheme.PURPLE
-            ));
+            for (JenisSesi js : JenisSesi.values()) {
+                AkumulasiJenis aj = petaJenis.get(js);
+                itemJenis.add(buatBarItem(
+                        js.getLabelTampil(),
+                        aj.menit,
+                        totalMenitFilter,
+                        aj.jumlahSesi + " sesi  •  Beban " + String.format("%.2f", aj.beban),
+                        StudyMateTheme.colorForJenisSesi(js.getKode())
+                ));
+            }
         }
         chartJenisSesi.setItems(itemJenis);
 
@@ -404,7 +391,7 @@ public class PanelPantauLamaBelajar extends JPanel {
             ));
             itemStatus.add(buatBarItem(
                     "Belum (Terlambat)", menitTerlambatSemua, totalMenitSemua,
-                    countTerlambatSemua + " sesi melewati tanggal jadwal",
+                    countTerlambatSemua + " sesi melewati tenggat waktu",
                     StudyMateTheme.DANGER
             ));
         }
@@ -465,7 +452,7 @@ public class PanelPantauLamaBelajar extends JPanel {
     }
 
     private StudyMateTheme.BarItem buatBarItem(String label, int menit, int totalReferensi,
-                                               String detail, java.awt.Color color) {
+                                               String detail, Color color) {
         double persen = (totalReferensi == 0) ? 0.0 : (menit * 100.0 / totalReferensi);
         String valueText = menit + " mnt (" + StudyMateTheme.formatDurasiJamMenit(menit) + ") - "
                 + String.format("%.1f%%", persen);

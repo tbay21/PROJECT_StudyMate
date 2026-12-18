@@ -7,7 +7,7 @@ import javax.swing.*;
 import javax.swing.table.*;
 
 
-// Panel halaman Riwayat Sesi Belajar dengan filter, pencarian, tabel modern, aksi CRUD, dan ringkasan
+// Panel halaman Riwayat Sesi Belajar dengan filter 5 jenis sesi, rekap jenis, pencarian, tabel modern, aksi CRUD, dan ringkasan
 public class PanelJadwal extends JPanel {
 
     // Listener untuk mengirim data sesi ke form edit atau meminta muat ulang data
@@ -24,11 +24,13 @@ public class PanelJadwal extends JPanel {
 
     private StudyMateTheme.StatusBanner statusBanner;
 
-    private JComboBox<String> cmbFilterJenis; // Filter jenis sesi
+    private JComboBox<String> cmbFilterJenis; // Filter jenis sesi (SEMUA + 5 JenisSesi)
     private JComboBox<String> cmbFilterStatus; // Filter status sesi
-    private JTextField txtCari; // Input kata kunci mata kuliah atau topik
+    private StudyMateTheme.ModernTextField txtCari; // Input kata kunci mata kuliah atau topik
     private StudyMateTheme.ModernButton btnFilter; // Tombol menerapkan filter
     private StudyMateTheme.ModernButton btnResetFilter; // Tombol mengembalikan filter ke awal
+
+    private JPanel panelRekapJenis; // Strip rekap jumlah sesi per jenis (Teori, Praktikum, Review Ujian, Tugas, Quiz)
 
     private JTable tableJadwal; // Komponen tabel riwayat sesi
     private DefaultTableModel tableModel; // Model data tabel
@@ -52,7 +54,7 @@ public class PanelJadwal extends JPanel {
         initKomponen();
     }
 
-    // Membangun banner status, kartu KPI, kartu filter, JTable modern, dan bar tombol aksi
+    // Membangun banner status, kartu KPI, kartu filter, strip rekap jenis, JTable modern, dan bar tombol aksi
     private void initKomponen() {
         setLayout(new BorderLayout(0, 14));
         setBackground(StudyMateTheme.BG_CANVAS);
@@ -90,14 +92,19 @@ public class PanelJadwal extends JPanel {
         JPanel filterKiri = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         filterKiri.setOpaque(false);
 
-        cmbFilterJenis = new JComboBox<>(new String[]{"SEMUA", "TEORI", "PRAKTIKUM", "REVIEW_UJIAN"});
+        cmbFilterJenis = new JComboBox<>(JenisSesi.semuaKodeDenganSemua());
         cmbFilterStatus = new JComboBox<>(new String[]{"SEMUA", "BELUM", "SELESAI"});
-        txtCari = new JTextField(16);
+        txtCari = new StudyMateTheme.ModernTextField(16, "Cari mata kuliah / topik...");
+        txtCari.setPreferredSize(new Dimension(210, 38));
         txtCari.setToolTipText("Cari berdasarkan nama mata kuliah atau topik...");
 
         StudyMateTheme.styleComboBox(cmbFilterJenis);
+        StudyMateTheme.applyJenisSesiComboRenderer(cmbFilterJenis);
+        cmbFilterJenis.setPreferredSize(new Dimension(180, 38));
+
         StudyMateTheme.styleComboBox(cmbFilterStatus);
-        StudyMateTheme.styleTextField(txtCari);
+        StudyMateTheme.applyStatusComboRenderer(cmbFilterStatus);
+        cmbFilterStatus.setPreferredSize(new Dimension(165, 38));
 
         JLabel lblJenis = new JLabel("Jenis:");
         lblJenis.setFont(StudyMateTheme.FONT_LABEL);
@@ -136,13 +143,18 @@ public class PanelJadwal extends JPanel {
 
         add(topSection, BorderLayout.NORTH);
 
-        // Bagian tengah: kartu tabel riwayat + bar aksi di bawahnya
+        // Bagian tengah: kartu tabel riwayat + rekap jenis sesi + bar aksi di bawahnya
         StudyMateTheme.RoundedPanel tableCard = new StudyMateTheme.RoundedPanel();
-        tableCard.setLayout(new BorderLayout(0, 12));
+        tableCard.setLayout(new BorderLayout(0, 10));
         tableCard.setBorder(BorderFactory.createEmptyBorder(16, 16, 14, 16));
+
+        JPanel tableHeaderWrap = new JPanel();
+        tableHeaderWrap.setOpaque(false);
+        tableHeaderWrap.setLayout(new BoxLayout(tableHeaderWrap, BoxLayout.Y_AXIS));
 
         JPanel tableHeaderRow = new JPanel(new BorderLayout());
         tableHeaderRow.setOpaque(false);
+        tableHeaderRow.setAlignmentX(LEFT_ALIGNMENT);
         JLabel lblJudulTabel = new JLabel("Daftar Riwayat Sesi Belajar");
         lblJudulTabel.setFont(StudyMateTheme.FONT_SECTION_TITLE);
         lblJudulTabel.setForeground(StudyMateTheme.TEXT_PRIMARY);
@@ -152,9 +164,18 @@ public class PanelJadwal extends JPanel {
         tableHeaderRow.add(lblJudulTabel, BorderLayout.WEST);
         tableHeaderRow.add(lblInfoSeleksi, BorderLayout.EAST);
 
+        panelRekapJenis = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        panelRekapJenis.setOpaque(false);
+        panelRekapJenis.setAlignmentX(LEFT_ALIGNMENT);
+        perbaruiRekapJenis(new EnumMap<>(JenisSesi.class));
+
+        tableHeaderWrap.add(tableHeaderRow);
+        tableHeaderWrap.add(Box.createVerticalStrut(6));
+        tableHeaderWrap.add(panelRekapJenis);
+
         String[] kolom = {
             "ID", "Mata Kuliah", "Topik", "Jenis Sesi",
-            "Tanggal", "Durasi", "Beban", "Detail Khusus", "Status"
+            "Tenggat", "Durasi", "Beban", "Detail Khusus", "Status"
         };
         tableModel = new DefaultTableModel(kolom, 0) {
             @Override
@@ -201,7 +222,7 @@ public class PanelJadwal extends JPanel {
 
         panelAksi.add(grupKiri, BorderLayout.WEST);
 
-        tableCard.add(tableHeaderRow, BorderLayout.NORTH);
+        tableCard.add(tableHeaderWrap, BorderLayout.NORTH);
         tableCard.add(scrollTabel, BorderLayout.CENTER);
         tableCard.add(panelAksi, BorderLayout.SOUTH);
 
@@ -242,30 +263,50 @@ public class PanelJadwal extends JPanel {
         cm.getColumn(0).setMaxWidth(56);
         cm.getColumn(0).setCellRenderer(centerRenderer);
 
-        cm.getColumn(1).setPreferredWidth(155);
-        cm.getColumn(2).setPreferredWidth(180);
+        cm.getColumn(1).setPreferredWidth(150);
+        cm.getColumn(2).setPreferredWidth(175);
 
-        cm.getColumn(3).setPreferredWidth(112);
-        cm.getColumn(3).setMinWidth(104);
+        cm.getColumn(3).setPreferredWidth(116);
+        cm.getColumn(3).setMinWidth(106);
         cm.getColumn(3).setCellRenderer(new StudyMateTheme.BadgeCellRenderer(false));
 
-        cm.getColumn(4).setPreferredWidth(104);
-        cm.getColumn(4).setMinWidth(100);
+        cm.getColumn(4).setPreferredWidth(134);
+        cm.getColumn(4).setMinWidth(124);
         cm.getColumn(4).setCellRenderer(centerRenderer);
 
-        cm.getColumn(5).setPreferredWidth(92);
-        cm.getColumn(5).setMinWidth(84);
+        cm.getColumn(5).setPreferredWidth(84);
+        cm.getColumn(5).setMinWidth(76);
         cm.getColumn(5).setCellRenderer(rightRenderer);
 
-        cm.getColumn(6).setPreferredWidth(72);
-        cm.getColumn(6).setMinWidth(66);
+        cm.getColumn(6).setPreferredWidth(70);
+        cm.getColumn(6).setMinWidth(64);
         cm.getColumn(6).setCellRenderer(rightRenderer);
 
-        cm.getColumn(7).setPreferredWidth(155);
+        cm.getColumn(7).setPreferredWidth(150);
 
-        cm.getColumn(8).setPreferredWidth(110);
+        cm.getColumn(8).setPreferredWidth(112);
         cm.getColumn(8).setMinWidth(104);
         cm.getColumn(8).setCellRenderer(new StudyMateTheme.BadgeCellRenderer(true));
+    }
+
+    private void perbaruiRekapJenis(Map<JenisSesi, Integer> hitungJenis) {
+        panelRekapJenis.removeAll();
+        JLabel lblJudulRekap = new JLabel("Rekap Jenis:");
+        lblJudulRekap.setFont(StudyMateTheme.FONT_CAPTION);
+        lblJudulRekap.setForeground(StudyMateTheme.TEXT_MUTED);
+        panelRekapJenis.add(lblJudulRekap);
+
+        for (JenisSesi js : JenisSesi.values()) {
+            int jml = hitungJenis.getOrDefault(js, 0);
+            StudyMateTheme.PillBadge pill = new StudyMateTheme.PillBadge(
+                    js.getLabelTampil() + ": " + jml,
+                    StudyMateTheme.softColorForJenisSesi(js.getKode()),
+                    StudyMateTheme.textColorForJenisSesi(js.getKode())
+            );
+            panelRekapJenis.add(pill);
+        }
+        panelRekapJenis.revalidate();
+        panelRekapJenis.repaint();
     }
 
     // Memperbarui status aktif tombol aksi berdasarkan baris terpilih
@@ -325,19 +366,22 @@ public class PanelJadwal extends JPanel {
             int jumlahTerlambat = 0;
             int totalDurasi = 0;
             double totalBeban = 0.0;
+            Map<JenisSesi, Integer> hitungJenis = new EnumMap<>(JenisSesi.class);
 
             // Iterasi menggunakan tipe induk SesiBelajar dan interface DapatDipantau (polymorphism)
             for (SesiBelajar sesi : dataSaatIni) {
                 DapatDipantau pantauan = sesi;
                 double beban = sesi.hitungBebanBelajar();
+                JenisSesi js = sesi.getJenisSesiEnum();
+                hitungJenis.put(js, hitungJenis.getOrDefault(js, 0) + 1);
 
                 Object[] row = {
                     sesi.getIdSesi(),
                     sesi.getMataKuliah(),
                     sesi.getTopik(),
                     sesi.getJenisSesi(),
-                    sesi.getTanggalJadwal().toString(),
-                    sesi.getDurasiMenit(),
+                    sesi.getTenggatWaktu().format(WaktuTenggatUtil.FORMAT_TENGGAT_RINGKAS),
+                    sesi.getDurasiMenit() + " mnt",
                     String.format("%.2f", beban),
                     sesi.getLabelDetailKhusus(),
                     pantauan.getRingkasanStatus()
@@ -353,6 +397,8 @@ public class PanelJadwal extends JPanel {
                 }
             }
 
+            perbaruiRekapJenis(hitungJenis);
+
             totalBeban = Math.round(totalBeban * 100.0) / 100.0;
             int total = dataSaatIni.size();
             double persenSelesai = (total == 0) ? 0.0 : (jumlahSelesai * 100.0 / total);
@@ -361,7 +407,7 @@ public class PanelJadwal extends JPanel {
             cardSesiSelesai.setMetric(String.valueOf(jumlahSelesai), String.format("%.1f%% dari sesi tampil", persenSelesai));
             cardTerlambat.setMetric(
                     String.valueOf(jumlahTerlambat),
-                    jumlahTerlambat == 0 ? "Tidak ada sesi terlambat" : "Lewat jadwal & belum selesai"
+                    jumlahTerlambat == 0 ? "Tidak ada sesi terlambat" : "Lewat tenggat & belum selesai"
             );
             cardTerlambat.setAccentColor(jumlahTerlambat == 0 ? StudyMateTheme.SUCCESS : StudyMateTheme.DANGER);
             cardDurasiBeban.setMetric(

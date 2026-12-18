@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.*;
 import javax.swing.*;
 
 
-// Jendela utama aplikasi StudyMate dengan navigasi sidebar modern dan CardLayout multi-halaman
+// Jendela utama aplikasi StudyMate dengan navigasi sidebar modern, CardLayout multi-halaman, dan sinkronisasi penuh
 public class MainFrame extends JFrame {
 
     // Konstanta kunci halaman CardLayout
@@ -24,7 +24,7 @@ public class MainFrame extends JFrame {
     private JPanel panelHalaman; // Wadah seluruh halaman CardLayout
 
     private PanelFormSesi panelForm; // Halaman Form Sesi Belajar
-    private PanelPantauProgres panelProgres; // Halaman Pantau Progres
+    private PanelPantauProgres panelProgres; // Halaman Pantau Progres (dengan Swing Timer realtime)
     private PanelPantauLamaBelajar panelLamaBelajar; // Halaman Pantau Lama Belajar
     private PanelJadwal panelJadwal; // Halaman Riwayat
 
@@ -35,6 +35,7 @@ public class MainFrame extends JFrame {
     private JLabel lblSinkronisasi;
 
     private StudyMateTheme.ModernButton btnTambahCepat;
+    private StudyMateTheme.ModernButton btnKeProgres;
     private StudyMateTheme.ModernButton btnKeRiwayat;
     private StudyMateTheme.ModernButton btnSegarkan;
 
@@ -53,22 +54,42 @@ public class MainFrame extends JFrame {
         tampilkanHalaman(HALAMAN_FORM);
     }
 
-    // Mengatur properti jendela, sidebar navigasi, header dinamis, dan panel CardLayout
+    // Mengatur properti jendela, sidebar navigasi, header dinamis, panel CardLayout, dan pembersihan resource
     private void initFrame() {
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(1240, 760);
-        setMinimumSize(new Dimension(1020, 640));
+        setSize(1280, 790);
+        setMinimumSize(new Dimension(1060, 660));
         setLocationRelativeTo(null);
+
+        // Pastikan Swing Timer di Pantau Progres dihentikan & dibersihkan saat jendela ditutup (anti memory leak)
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                if (panelProgres != null) {
+                    panelProgres.bersihkanSumberDaya();
+                }
+            }
+
+            @Override
+            public void windowClosed(WindowEvent e) {
+                if (panelProgres != null) {
+                    panelProgres.bersihkanSumberDaya();
+                }
+            }
+        });
 
         JPanel root = new JPanel(new BorderLayout());
         root.setBackground(StudyMateTheme.BG_CANVAS);
 
         // Inisialisasi seluruh halaman yang akan dimasukkan ke CardLayout
         panelForm = new PanelFormSesi(jadwalDAO, pesan -> {
-            perbaruiInfoSinkronisasi("Tersimpan pukul " + LocalTime.now().format(FORMAT_JAM));
+            sinkronkanSemuaHalaman("Tersimpan pukul " + LocalTime.now().format(FORMAT_JAM));
         });
 
-        panelProgres = new PanelPantauProgres();
+        panelProgres = new PanelPantauProgres(jadwalDAO, () -> {
+            sinkronkanSemuaHalaman("Progres diperbarui pukul " + LocalTime.now().format(FORMAT_JAM));
+        });
+
         panelLamaBelajar = new PanelPantauLamaBelajar();
 
         panelJadwal = new PanelJadwal(jadwalDAO, new PanelJadwal.ListenerPanelJadwal() {
@@ -85,8 +106,7 @@ public class MainFrame extends JFrame {
 
             @Override
             public void onAksiSelesai(String pesan) {
-                perbaruiInfoSinkronisasi("Diperbarui pukul " + LocalTime.now().format(FORMAT_JAM));
-                panelJadwal.mintaMuatData();
+                sinkronkanSemuaHalaman("Diperbarui pukul " + LocalTime.now().format(FORMAT_JAM));
             }
         });
 
@@ -109,6 +129,14 @@ public class MainFrame extends JFrame {
         root.add(areaUtama, BorderLayout.CENTER);
 
         setContentPane(root);
+    }
+
+    @Override
+    public void dispose() {
+        if (panelProgres != null) {
+            panelProgres.bersihkanSumberDaya();
+        }
+        super.dispose();
     }
 
     // Membangun panel navigasi sidebar utama di sisi kiri
@@ -135,7 +163,7 @@ public class MainFrame extends JFrame {
         lblBrand.setFont(StudyMateTheme.FONT_BRAND);
         lblBrand.setForeground(Color.WHITE);
 
-        JLabel lblTagline = new JLabel("Planner & Tracker");
+        JLabel lblTagline = new JLabel("Planner & Realtime Tracker");
         lblTagline.setFont(StudyMateTheme.FONT_CAPTION);
         lblTagline.setForeground(StudyMateTheme.SIDEBAR_MUTED);
 
@@ -233,6 +261,9 @@ public class MainFrame extends JFrame {
         JPanel actionsBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         actionsBox.setOpaque(false);
 
+        btnKeProgres = new StudyMateTheme.ModernButton("Pantau Progres", StudyMateTheme.ButtonVariant.SECONDARY);
+        btnKeProgres.addActionListener(e -> tampilkanHalaman(HALAMAN_PROGRES));
+
         btnKeRiwayat = new StudyMateTheme.ModernButton("Lihat Riwayat", StudyMateTheme.ButtonVariant.SECONDARY);
         btnKeRiwayat.addActionListener(e -> tampilkanHalaman(HALAMAN_RIWAYAT));
 
@@ -251,6 +282,7 @@ public class MainFrame extends JFrame {
             tampilkanHalaman(HALAMAN_FORM);
         });
 
+        actionsBox.add(btnKeProgres);
         actionsBox.add(btnKeRiwayat);
         actionsBox.add(btnSegarkan);
         actionsBox.add(btnTambahCepat);
@@ -260,11 +292,22 @@ public class MainFrame extends JFrame {
         return header;
     }
 
-    // Berpindah halaman CardLayout secara aman di EDT dan memicu sinkronisasi database otomatis
+    // Menyinkronkan seluruh halaman (Pantau Progres, Pantau Lama Belajar, & Riwayat) ketika data berubah
+    private void sinkronkanSemuaHalaman(String infoStatus) {
+        perbaruiInfoSinkronisasi(infoStatus);
+        muatDataPantauProgres();
+        muatDataPantauLamaBelajar();
+        panelJadwal.mintaMuatData();
+    }
+
+    // Berpindah halaman CardLayout secara aman di EDT, mengelola timer realtime, dan menyinkronkan DB otomatis
     public void tampilkanHalaman(String namaHalaman) {
         Runnable switchTask = () -> {
             this.halamanAktif = namaHalaman;
             cardLayout.show(panelHalaman, namaHalaman);
+
+            // Hentikan timer realtime saat meninggalkan Pantau Progres; aktifkan kembali saat membuka Pantau Progres
+            panelProgres.setHalamanAktif(HALAMAN_PROGRES.equals(namaHalaman));
 
             // Perbarui status tombol aktif di sidebar
             for (Map.Entry<String, NavSidebarButton> entry : tombolNavigasi.entrySet()) {
@@ -275,7 +318,8 @@ public class MainFrame extends JFrame {
             switch (namaHalaman) {
                 case HALAMAN_PROGRES:
                     lblJudulHalaman.setText("Pantau Progres");
-                    lblSubjudulHalaman.setText("Ringkasan penyelesaian sesi dan topik belajar per mata kuliah serta keseluruhan.");
+                    lblSubjudulHalaman.setText("Progres penyelesaian per mata kuliah, rekap jenis sesi, serta timer realtime countdown & overtime.");
+                    btnKeProgres.setVisible(false);
                     btnKeRiwayat.setVisible(false);
                     btnSegarkan.setVisible(true);
                     btnTambahCepat.setVisible(true);
@@ -283,6 +327,7 @@ public class MainFrame extends JFrame {
                 case HALAMAN_DURASI:
                     lblJudulHalaman.setText("Pantau Lama Belajar");
                     lblSubjudulHalaman.setText("Akumulasi durasi belajar dalam menit dan jam berdasarkan mata kuliah, jenis sesi, dan status.");
+                    btnKeProgres.setVisible(false);
                     btnKeRiwayat.setVisible(false);
                     btnSegarkan.setVisible(true);
                     btnTambahCepat.setVisible(true);
@@ -290,6 +335,7 @@ public class MainFrame extends JFrame {
                 case HALAMAN_RIWAYAT:
                     lblJudulHalaman.setText("Riwayat Sesi Belajar");
                     lblSubjudulHalaman.setText("Kelola, saring, ubah status, edit, dan hapus seluruh daftar sesi belajar Anda.");
+                    btnKeProgres.setVisible(false);
                     btnKeRiwayat.setVisible(false);
                     btnSegarkan.setVisible(true);
                     btnTambahCepat.setVisible(true);
@@ -297,7 +343,8 @@ public class MainFrame extends JFrame {
                 case HALAMAN_FORM:
                 default:
                     lblJudulHalaman.setText("Form Sesi Belajar");
-                    lblSubjudulHalaman.setText("Rencanakan sesi belajar baru atau perbarui data sesi yang sudah ada.");
+                    lblSubjudulHalaman.setText("Rencanakan sesi belajar, tugas, atau quiz baru dengan pratinjau langsung sebelum disimpan.");
+                    btnKeProgres.setVisible(true);
                     btnKeRiwayat.setVisible(true);
                     btnSegarkan.setVisible(false);
                     btnTambahCepat.setVisible(false);
