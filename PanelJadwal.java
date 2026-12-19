@@ -17,6 +17,8 @@ import javax.swing.table.*;
 // Dilengkapi animasi: kartu muncul berurutan, angka KPI menghitung naik, baris tabel muncul/hover halus, serta tampilan kosong & memuat
 // Tambahan: bilah rasio pada kartu KPI, chip jenis sesi sebagai filter cepat, penanda warna status pada baris,
 // denyut penanda sesi terlambat, dan kilatan baris setelah status sesi diubah
+// Tambahan: dialog konfirmasi hapus bergaya tema, baris yang dihapus memudar keluar lalu menyusut,
+// sorotan baris terpilih yang bertransisi halus, dan label tombol status yang mengikuti baris terpilih
 public class PanelJadwal extends JPanel {
 
     // Listener untuk mengirim data sesi ke form edit atau meminta muat ulang data
@@ -39,6 +41,14 @@ public class PanelJadwal extends JPanel {
     private static final int JEDA_BARIS_MS = 22;
     private static final int DURASI_KILAT_MS = 1100; // Kilatan baris setelah status diubah
     private static final int DURASI_DENYUT_MS = 1600; // Satu siklus denyut penanda sesi terlambat
+    private static final int DURASI_KELUAR_MS = 220; // Baris yang dihapus memudar & bergeser keluar
+    private static final int DURASI_LIPAT_MS = 190; // Lalu tingginya menyusut agar baris di bawahnya naik dengan halus
+    private static final int TINGGI_BARIS = 44;
+
+    // Label tombol ubah status mengikuti status baris terpilih
+    private static final String LABEL_STATUS_NETRAL = "Ubah Status";
+    private static final String LABEL_TANDAI_SELESAI = "Tandai Selesai";
+    private static final String LABEL_TANDAI_BELUM = "Tandai Belum Selesai";
 
     // Gaya teks sel tabel & mode tampilan tabel kosong
     private static final int GAYA_ID = 0;
@@ -95,6 +105,10 @@ public class PanelJadwal extends JPanel {
     private Timer timerTabel; // Satu timer untuk animasi baris masuk, hover, dan spinner (berhenti sendiri saat idle)
     private float[] revealBaris = new float[0]; // Progres muncul tiap baris (0..1)
     private float[] hoverBaris = new float[0]; // Intensitas hover tiap baris (0..1)
+    private float[] pilihBaris = new float[0]; // Intensitas sorotan baris terpilih (0..1) agar seleksi muncul/hilang halus
+    private int barisKeluar = -1; // Baris yang sedang memudar keluar setelah berhasil dihapus
+    private long mulaiKeluar = 0L;
+    private Runnable sesudahKeluar; // Dijalankan setelah animasi keluar selesai (memicu muat ulang data)
     private int barisHover = -1;
     private int jedaBaris = JEDA_BARIS_MS;
     private long mulaiReveal = 0L;
@@ -280,7 +294,7 @@ public class PanelJadwal extends JPanel {
         tableJadwal = new TabelRiwayat(tableModel);
         tableJadwal.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         StudyMateTheme.styleTable(tableJadwal);
-        tableJadwal.setRowHeight(44);
+        tableJadwal.setRowHeight(TINGGI_BARIS);
         tableJadwal.setShowHorizontalLines(false);
         tableJadwal.setIntercellSpacing(new Dimension(0, 0));
         aturHeaderTabel();
@@ -300,9 +314,17 @@ public class PanelJadwal extends JPanel {
 
         JPanel grupKiri = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         grupKiri.setOpaque(false);
-        btnToggleStatus = new TombolAnim("Ubah Status (Selesai / Belum)", StudyMateTheme.ButtonVariant.SUCCESS);
+        btnToggleStatus = new TombolAnim(LABEL_STATUS_NETRAL, StudyMateTheme.ButtonVariant.SUCCESS);
         btnEdit = new TombolAnim("Edit Terpilih", StudyMateTheme.ButtonVariant.SECONDARY);
         btnHapus = new TombolAnim("Hapus Terpilih", StudyMateTheme.ButtonVariant.DANGER);
+        // Lebar dikunci pada label terpanjang agar tombol di sebelahnya tidak bergeser saat label berganti
+        int lebarTombolStatus = 0;
+        for (String label : new String[]{LABEL_STATUS_NETRAL, LABEL_TANDAI_SELESAI, LABEL_TANDAI_BELUM}) {
+            btnToggleStatus.setText(label);
+            lebarTombolStatus = Math.max(lebarTombolStatus, btnToggleStatus.getPreferredSize().width);
+        }
+        btnToggleStatus.setText(LABEL_STATUS_NETRAL);
+        btnToggleStatus.setPreferredSize(new Dimension(lebarTombolStatus, btnToggleStatus.getPreferredSize().height));
 
         grupKiri.add(btnToggleStatus);
         grupKiri.add(btnEdit);
@@ -320,6 +342,7 @@ public class PanelJadwal extends JPanel {
         tableJadwal.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 perbaruiStatusSeleksi();
+                mulaiTimerTabel();
             }
         });
 
@@ -411,9 +434,12 @@ public class PanelJadwal extends JPanel {
 
     // Menyiapkan larik animasi untuk data baru (baris muncul berurutan jika diminta)
     private void siapkanAnimasiBaris(int jumlah, boolean putar) {
+        selesaikanKeluar(); // Data baru menggantikan baris yang sedang keluar
         revealBaris = new float[jumlah];
         hoverBaris = new float[jumlah];
+        pilihBaris = new float[jumlah];
         barisHover = -1;
+        tableJadwal.setRowHeight(TINGGI_BARIS); // Hapus sisa tinggi baris khusus dari animasi keluar
         Arrays.fill(revealBaris, putar ? 0f : 1f);
         if (putar) {
             jedaBaris = Math.min(JEDA_BARIS_MS, 600 / Math.max(1, jumlah));
@@ -443,8 +469,9 @@ public class PanelJadwal extends JPanel {
     private void tickTabel() {
         boolean aktif = false;
         float ms = (System.nanoTime() - mulaiReveal) / 1_000_000f;
+        int terpilih = tableJadwal.getSelectedRow();
         for (int i = 0; i < revealBaris.length; i++) {
-            if (revealBaris[i] < 1f) {
+            if (i != barisKeluar && revealBaris[i] < 1f) {
                 float t = (ms - i * jedaBaris) / DURASI_BARIS_MS;
                 revealBaris[i] = (t >= 1f) ? 1f : easeOut(t);
                 if (revealBaris[i] < 1f) {
@@ -461,6 +488,37 @@ public class PanelJadwal extends JPanel {
                     aktif = true;
                 }
                 hoverBaris[i] = h;
+            }
+            float targetPilih = (i == terpilih) ? 1f : 0f;
+            float p = pilihBaris[i];
+            if (p != targetPilih) {
+                p += (targetPilih - p) * 0.3f;
+                if (Math.abs(targetPilih - p) < 0.02f) {
+                    p = targetPilih;
+                } else {
+                    aktif = true;
+                }
+                pilihBaris[i] = p;
+            }
+        }
+        if (barisKeluar >= 0) {
+            if (barisKeluar >= revealBaris.length) {
+                selesaikanKeluar();
+            } else {
+                float sejak = (System.nanoTime() - mulaiKeluar) / 1_000_000f;
+                if (sejak < DURASI_KELUAR_MS) {
+                    revealBaris[barisKeluar] = 1f - easeOut(sejak / DURASI_KELUAR_MS);
+                    aktif = true;
+                } else {
+                    revealBaris[barisKeluar] = 0f;
+                    float lipat = (sejak - DURASI_KELUAR_MS) / DURASI_LIPAT_MS;
+                    if (lipat < 1f) {
+                        tableJadwal.setRowHeight(barisKeluar, Math.max(1, Math.round(TINGGI_BARIS * (1f - easeOut(lipat)))));
+                        aktif = true;
+                    } else {
+                        selesaikanKeluar();
+                    }
+                }
             }
         }
         if (barisKilat >= 0) {
@@ -491,17 +549,77 @@ public class PanelJadwal extends JPanel {
         return (row >= 0 && row < revealBaris.length) ? revealBaris[row] : 1f;
     }
 
+    private static float nilaiAnim(float[] larik, int row, float cadangan) {
+        return (row >= 0 && row < larik.length) ? larik[row] : cadangan;
+    }
+
+    // Baris terpilih yang valid (-1 bila tidak ada, atau baris tersebut sedang keluar setelah dihapus)
+    private int barisPilih() {
+        int row = tableJadwal.getSelectedRow();
+        return (row >= 0 && row < dataSaatIni.size() && row != barisKeluar) ? row : -1;
+    }
+
+    // Mengakhiri animasi keluar lalu menjalankan aksi lanjutan (muat ulang data) bila masih tertunda
+    private void selesaikanKeluar() {
+        barisKeluar = -1;
+        Runnable lanjut = sesudahKeluar;
+        sesudahKeluar = null;
+        if (lanjut != null) {
+            lanjut.run();
+        }
+    }
+
+    // Baris sesi yang baru dihapus memudar lalu menyusut sebelum data dimuat ulang; bila baris tidak ditemukan langsung lanjut
+    private void mulaiKeluarBaris(int idSesi, Runnable lanjut) {
+        int baris = -1;
+        for (int i = 0; i < dataSaatIni.size() && i < revealBaris.length; i++) {
+            if (dataSaatIni.get(i).getIdSesi() == idSesi) {
+                baris = i;
+                break;
+            }
+        }
+        if (baris < 0) {
+            lanjut.run();
+            return;
+        }
+        selesaikanKeluar();
+        tableJadwal.clearSelection();
+        barisKeluar = baris;
+        mulaiKeluar = System.nanoTime();
+        sesudahKeluar = lanjut;
+        mulaiTimerTabel();
+    }
+
+    // Memotong teks dengan elipsis agar muat pada lebar tertentu
+    private static String potong(String teks, FontMetrics fm, int lebarMaks) {
+        if (teks == null) {
+            return "";
+        }
+        if (fm.stringWidth(teks) <= lebarMaks) {
+            return teks;
+        }
+        String elipsis = "\u2026";
+        int n = teks.length();
+        while (n > 0 && fm.stringWidth(teks.substring(0, n)) + fm.stringWidth(elipsis) > lebarMaks) {
+            n--;
+        }
+        return teks.substring(0, n).trim() + elipsis;
+    }
+
     // Warna latar baris: zebra + semburat merah untuk sesi terlambat + hover halus + seleksi + kilatan konfirmasi,
     // lalu dipudarkan ke putih saat baris belum muncul
     private Color latarBaris(int row, boolean dipilih) {
-        float hv = (row >= 0 && row < hoverBaris.length) ? hoverBaris[row] : 0f;
+        float hv = nilaiAnim(hoverBaris, row, 0f);
+        float pl = nilaiAnim(pilihBaris, row, dipilih ? 1f : 0f);
         Color dasar = (row % 2 == 0) ? Color.WHITE : StudyMateTheme.BG_SUBTLE;
         if (sesiTerlambat(row)) {
             dasar = campur(dasar, StudyMateTheme.DANGER_SOFT, 0.85f);
         }
-        Color warna = dipilih
-                ? campur(StudyMateTheme.PRIMARY_SOFT, INDIGO_100, hv)
-                : campur(dasar, StudyMateTheme.PRIMARY_SOFT, 0.7f * hv);
+        // Sorotan seleksi bertransisi halus dari warna biasa/hover menuju biru indigo
+        Color warna = campur(
+                campur(dasar, StudyMateTheme.PRIMARY_SOFT, 0.7f * hv),
+                campur(StudyMateTheme.PRIMARY_SOFT, INDIGO_100, hv),
+                pl);
         float kl = kilatBaris(row);
         if (kl > 0f) {
             warna = campur(warna, warnaKilat, 0.2f * kl);
@@ -646,17 +764,20 @@ public class PanelJadwal extends JPanel {
 
     // Memperbarui status aktif tombol aksi berdasarkan baris terpilih
     private void perbaruiStatusSeleksi() {
-        int row = tableJadwal.getSelectedRow();
-        boolean adaPilihan = (row >= 0 && row < dataSaatIni.size());
+        int row = barisPilih();
+        boolean adaPilihan = (row >= 0);
         btnToggleStatus.setEnabled(adaPilihan);
         btnEdit.setEnabled(adaPilihan);
         btnHapus.setEnabled(adaPilihan);
 
         if (adaPilihan) {
             SesiBelajar sesi = dataSaatIni.get(row);
+            DapatDipantau pantauan = sesi;
+            btnToggleStatus.setText(pantauan.isSelesai() ? LABEL_TANDAI_BELUM : LABEL_TANDAI_SELESAI);
             lblInfoSeleksi.setText("Terpilih: #" + sesi.getIdSesi() + " - " + sesi.getMataKuliah() + " (" + sesi.getTopik() + ")");
             lblInfoSeleksi.setForeground(StudyMateTheme.PRIMARY);
         } else {
+            btnToggleStatus.setText(LABEL_STATUS_NETRAL);
             lblInfoSeleksi.setText("Pilih satu baris untuk ubah status, edit, atau hapus.");
             lblInfoSeleksi.setForeground(StudyMateTheme.TEXT_MUTED);
         }
@@ -837,8 +958,8 @@ public class PanelJadwal extends JPanel {
 
     // Mengambil objek SesiBelajar dari baris tabel yang sedang dipilih pengguna
     private SesiBelajar ambilSesiTerpilih() {
-        int barisTerpilih = tableJadwal.getSelectedRow();
-        if (barisTerpilih < 0 || barisTerpilih >= dataSaatIni.size()) {
+        int barisTerpilih = barisPilih();
+        if (barisTerpilih < 0) {
             tampilBanner(
                     StudyMateTheme.BannerType.WARNING,
                     "Silakan pilih salah satu baris pada tabel terlebih dahulu."
@@ -889,38 +1010,49 @@ public class PanelJadwal extends JPanel {
         }
     }
 
-    // Menghapus sesi terpilih dari MySQL setelah konfirmasi pengguna menggunakan SimpanSesiRunnable
+    // Meminta konfirmasi lewat lapisan bergaya tema (cadangan: dialog standar bila panel belum terpasang di jendela)
     private void prosesHapus() {
         SesiBelajar sesi = ambilSesiTerpilih();
         if (sesi == null) {
             return;
         }
 
-        int konfirmasi = JOptionPane.showConfirmDialog(
-                this,
-                "Hapus sesi \"" + sesi.getTopik() + "\" pada mata kuliah " + sesi.getMataKuliah() + "?",
-                "Konfirmasi Hapus Sesi",
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE
-        );
+        JRootPane akar = SwingUtilities.getRootPane(this);
+        if (akar == null) {
+            int konfirmasi = JOptionPane.showConfirmDialog(
+                    this,
+                    "Hapus sesi \"" + sesi.getTopik() + "\" pada mata kuliah " + sesi.getMataKuliah() + "?",
+                    "Konfirmasi Hapus Sesi",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE
+            );
+            if (konfirmasi == JOptionPane.YES_OPTION) {
+                jalankanHapus(sesi);
+            }
+            return;
+        }
+        new LapisanHapus(akar, sesi, () -> jalankanHapus(sesi)).tampil();
+    }
 
-        if (konfirmasi == JOptionPane.YES_OPTION) {
-            tampilBanner(StudyMateTheme.BannerType.INFO, "Menghapus sesi #" + sesi.getIdSesi() + "...");
-            SimpanSesiRunnable task = new SimpanSesiRunnable(
-                    jadwalDAO,
-                    SimpanSesiRunnable.ModeAksi.HAPUS,
-                    sesi.getIdSesi(),
-                    null,
-                    pesan -> SwingUtilities.invokeLater(() -> {
-                        tampilBanner(StudyMateTheme.BannerType.SUCCESS, pesan);
+    // Menghapus sesi dari MySQL menggunakan SimpanSesiRunnable; setelah berhasil, barisnya memudar keluar sebelum data dimuat ulang
+    private void jalankanHapus(SesiBelajar sesi) {
+        tampilBanner(StudyMateTheme.BannerType.INFO, "Menghapus sesi #" + sesi.getIdSesi() + "...");
+        SimpanSesiRunnable task = new SimpanSesiRunnable(
+                jadwalDAO,
+                SimpanSesiRunnable.ModeAksi.HAPUS,
+                sesi.getIdSesi(),
+                null,
+                pesan -> SwingUtilities.invokeLater(() -> {
+                    tampilBanner(StudyMateTheme.BannerType.SUCCESS, pesan);
+                    mulaiKeluarBaris(sesi.getIdSesi(), () -> {
                         if (listener != null) {
                             listener.onAksiSelesai(pesan);
                         }
-                    }),
-                    pesanError -> SwingUtilities.invokeLater(() -> tampilkanError(pesanError))
-            );
-            new Thread(task).start();
-        }
+                    });
+                }),
+                pesanError -> SwingUtilities.invokeLater(() -> tampilkanError(pesanError))
+        );
+        new Thread(task).start();
     }
 
     // ===================== Tabel, renderer, dan komponen animasi =====================
@@ -1008,7 +1140,7 @@ public class PanelJadwal extends JPanel {
         private final int rata;
         private final int gaya;
         private Color warnaStripe; // Penanda status di tepi kiri baris (kolom ID)
-        private boolean stripePenuh; // Baris terpilih: garis penuh berwarna primer
+        private float stripePilih; // 0..1: batang status tipis melebar menjadi garis aksen penuh saat baris dipilih
 
         SelTeks(int rata, int gaya) {
             this.rata = rata;
@@ -1054,8 +1186,8 @@ public class PanelJadwal extends JPanel {
             lbl.setBorder(BorderFactory.createEmptyBorder(0, 10 + geser, 0, 10));
             warnaStripe = null;
             if (gaya == GAYA_ID && sesi != null) {
-                stripePenuh = isSelected;
-                warnaStripe = isSelected ? StudyMateTheme.PRIMARY : alfa(warnaStatus(sesi), rv);
+                stripePilih = nilaiAnim(pilihBaris, row, isSelected ? 1f : 0f);
+                warnaStripe = alfa(campur(warnaStatus(sesi), StudyMateTheme.PRIMARY, stripePilih), rv);
             }
             return lbl;
         }
@@ -1067,11 +1199,10 @@ public class PanelJadwal extends JPanel {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setColor(warnaStripe);
-                if (stripePenuh) {
-                    g2.fillRect(0, 0, 4, getHeight());
-                } else {
-                    g2.fillRoundRect(-3, 10, 6, getHeight() - 20, 6, 6);
-                }
+                int sisi = Math.round(10f * (1f - stripePilih));
+                int sudut = Math.round(6f * (1f - stripePilih));
+                g2.fillRoundRect(Math.round(-3f + 3f * stripePilih), sisi, Math.round(6f - 2f * stripePilih),
+                        getHeight() - 2 * sisi, sudut, sudut);
                 g2.dispose();
             }
         }
@@ -1217,6 +1348,31 @@ public class PanelJadwal extends JPanel {
             repaint();
         }
 
+        // Kebalikan putar(): isi memudar dan bergeser turun, lalu menjalankan aksi penutup
+        void putarKeluar(int durasiMs, Runnable selesai) {
+            if (timer != null) {
+                timer.stop();
+            }
+            tunda = 0;
+            durasi = durasiMs;
+            mulai = System.nanoTime();
+            timer = new Timer(15, e -> {
+                float t = ((System.nanoTime() - mulai) / 1_000_000f) / durasi;
+                if (t >= 1f) {
+                    progres = 0f;
+                    ((Timer) e.getSource()).stop();
+                    repaint();
+                    if (selesai != null) {
+                        selesai.run();
+                    }
+                } else {
+                    progres = 1f - t * t;
+                    repaint();
+                }
+            });
+            timer.start();
+        }
+
         // Selama animasi, repaint anak harus melewati paint() panel ini agar efek transparansi konsisten
         @Override
         public boolean isOptimizedDrawingEnabled() {
@@ -1258,6 +1414,293 @@ public class PanelJadwal extends JPanel {
             } finally {
                 g2.dispose();
             }
+        }
+    }
+
+    // Lapisan konfirmasi hapus bergaya tema: dipasang sebagai glass pane jendela, latar digelapkan halus lalu kartu muncul
+    // dengan fade + geser naik. Esc atau klik di luar kartu = batal, Enter = hapus.
+    private class LapisanHapus extends JPanel {
+        private final JRootPane akar;
+        private final Component glassLama;
+        private final boolean glassLamaTampil;
+        private final Runnable aksiHapus;
+        private final PanelMuncul kartuMuncul;
+        private final Timer timerGelap;
+        private float gelap = 0f;
+        private boolean menutup = false;
+        private long waktuBuka = 0L;
+
+        LapisanHapus(JRootPane akar, SesiBelajar sesi, Runnable aksiHapus) {
+            super(new GridBagLayout());
+            this.akar = akar;
+            this.glassLama = akar.getGlassPane();
+            this.glassLamaTampil = glassLama.isVisible();
+            this.aksiHapus = aksiHapus;
+            setOpaque(false);
+            setFocusable(true);
+            setFocusTraversalKeysEnabled(false);
+
+            // Kartu putih bertepi lembut: ikon tempat sampah, pertanyaan, ringkasan sesi, lalu dua tombol
+            StudyMateTheme.RoundedPanel kartu = new StudyMateTheme.RoundedPanel(16, Color.WHITE, StudyMateTheme.BORDER_SOFT) {
+                @Override
+                public Dimension getPreferredSize() {
+                    return new Dimension(400, super.getPreferredSize().height);
+                }
+            };
+            kartu.setLayout(new BoxLayout(kartu, BoxLayout.Y_AXIS));
+            kartu.setBorder(BorderFactory.createEmptyBorder(24, 24, 20, 24));
+
+            IkonHapus ikon = new IkonHapus();
+            ikon.setAlignmentX(LEFT_ALIGNMENT);
+
+            JLabel lblJudul = new JLabel("Hapus sesi belajar ini?");
+            lblJudul.setFont(StudyMateTheme.FONT_SECTION_TITLE.deriveFont(17f));
+            lblJudul.setForeground(StudyMateTheme.TEXT_PRIMARY);
+            lblJudul.setAlignmentX(LEFT_ALIGNMENT);
+
+            JLabel lblKet = new JLabel("<html>Sesi akan dihapus permanen dari database<br>dan tidak dapat dikembalikan.</html>");
+            lblKet.setFont(StudyMateTheme.FONT_BODY);
+            lblKet.setForeground(StudyMateTheme.TEXT_SECONDARY);
+            lblKet.setAlignmentX(LEFT_ALIGNMENT);
+
+            KotakSesi ringkasan = new KotakSesi(sesi);
+            ringkasan.setAlignmentX(LEFT_ALIGNMENT);
+
+            TombolAnim btnBatal = new TombolAnim("Batal", StudyMateTheme.ButtonVariant.SECONDARY);
+            TombolAnim btnYa = new TombolAnim("Ya, Hapus Sesi", StudyMateTheme.ButtonVariant.DANGER);
+            btnBatal.setFocusable(false);
+            btnYa.setFocusable(false);
+            btnBatal.addActionListener(e -> tutup(false));
+            btnYa.addActionListener(e -> tutup(true));
+
+            JPanel barisTombol = new JPanel();
+            barisTombol.setOpaque(false);
+            barisTombol.setLayout(new BoxLayout(barisTombol, BoxLayout.X_AXIS));
+            barisTombol.setAlignmentX(LEFT_ALIGNMENT);
+            barisTombol.add(Box.createHorizontalGlue());
+            barisTombol.add(btnBatal);
+            barisTombol.add(Box.createHorizontalStrut(10));
+            barisTombol.add(btnYa);
+            barisTombol.setMaximumSize(new Dimension(Integer.MAX_VALUE, barisTombol.getPreferredSize().height));
+
+            kartu.add(ikon);
+            kartu.add(Box.createVerticalStrut(14));
+            kartu.add(lblJudul);
+            kartu.add(Box.createVerticalStrut(6));
+            kartu.add(lblKet);
+            kartu.add(Box.createVerticalStrut(16));
+            kartu.add(ringkasan);
+            kartu.add(Box.createVerticalStrut(22));
+            kartu.add(barisTombol);
+
+            // Bayangan lembut berlapis di sekeliling kartu agar kartu terangkat dari latar yang digelapkan
+            JPanel bayangan = new JPanel(new BorderLayout()) {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    for (int i = 8; i >= 1; i--) {
+                        g2.setColor(new Color(15, 23, 42, 7));
+                        g2.fillRoundRect(12 - i, 16 - i, getWidth() - 24 + 2 * i, getHeight() - 28 + 2 * i, 16 + 2 * i, 16 + 2 * i);
+                    }
+                    g2.dispose();
+                }
+            };
+            bayangan.setOpaque(false);
+            bayangan.setBorder(BorderFactory.createEmptyBorder(10, 12, 18, 12));
+            bayangan.add(kartu, BorderLayout.CENTER);
+            kartuMuncul = new PanelMuncul(bayangan, 18);
+            add(kartuMuncul);
+
+            timerGelap = new Timer(15, e -> {
+                float target = menutup ? 0f : 1f;
+                gelap += (target - gelap) * 0.2f;
+                if (Math.abs(target - gelap) < 0.01f) {
+                    gelap = target;
+                    if (!menutup) {
+                        ((Timer) e.getSource()).stop();
+                    }
+                }
+                repaint();
+            });
+
+            // Seluruh peristiwa mouse ditahan agar halaman di bawahnya tidak ikut terklik
+            MouseAdapter penahan = new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    requestFocusInWindow();
+                    boolean diLuarKartu = !kartuMuncul.getBounds().contains(e.getPoint());
+                    // Jeda singkat setelah dibuka agar klik ganda pada tombol Hapus tidak langsung membatalkan
+                    if (diLuarKartu && System.nanoTime() - waktuBuka > 350_000_000L) {
+                        tutup(false);
+                    }
+                }
+            };
+            addMouseListener(penahan);
+            addMouseMotionListener(penahan);
+            addMouseWheelListener(penahan);
+
+            InputMap im = getInputMap(WHEN_IN_FOCUSED_WINDOW);
+            im.put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "batal");
+            im.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "hapus");
+            getActionMap().put("batal", new AbstractAction() {
+                @Override
+                public void actionPerformed(ActionEvent e) {
+                    tutup(false);
+                }
+            });
+            getActionMap().put("hapus", new AbstractAction() {
+                @Override
+                public void actionPerformed(ActionEvent e) {
+                    tutup(true);
+                }
+            });
+        }
+
+        void tampil() {
+            akar.setGlassPane(this);
+            setVisible(true);
+            waktuBuka = System.nanoTime();
+            timerGelap.start();
+            kartuMuncul.putar(70, 260);
+            akar.revalidate();
+            akar.repaint();
+            SwingUtilities.invokeLater(this::requestFocusInWindow);
+        }
+
+        // Kartu memudar keluar, glass pane lama dipulihkan, lalu penghapusan dijalankan bila dikonfirmasi
+        private void tutup(boolean hapus) {
+            if (menutup) {
+                return;
+            }
+            menutup = true;
+            timerGelap.start();
+            kartuMuncul.putarKeluar(160, () -> {
+                timerGelap.stop();
+                akar.setGlassPane(glassLama);
+                glassLama.setVisible(glassLamaTampil);
+                akar.repaint();
+                tableJadwal.requestFocusInWindow();
+                if (hapus) {
+                    aksiHapus.run();
+                }
+            });
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            g.setColor(new Color(15, 23, 42, Math.round(110 * klem(gelap))));
+            g.fillRect(0, 0, getWidth(), getHeight());
+        }
+    }
+
+    // Ikon tempat sampah dalam lingkaran merah lembut (digambar vektor agar tajam di semua DPI)
+    private static class IkonHapus extends JComponent {
+        IkonHapus() {
+            Dimension d = new Dimension(48, 48);
+            setPreferredSize(d);
+            setMinimumSize(d);
+            setMaximumSize(d);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(StudyMateTheme.DANGER_SOFT);
+            g2.fillOval(0, 0, 47, 47);
+            g2.setColor(alfa(StudyMateTheme.DANGER, 0.22f));
+            g2.setStroke(new BasicStroke(1f));
+            g2.drawOval(0, 0, 47, 47);
+            g2.setColor(StudyMateTheme.DANGER);
+            g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            int cx = 24;
+            int cy = 25;
+            g2.drawLine(cx - 9, cy - 8, cx + 9, cy - 8); // Tutup
+            g2.drawPolyline(new int[]{cx - 3, cx - 3, cx + 3, cx + 3}, new int[]{cy - 8, cy - 11, cy - 11, cy - 8}, 4); // Pegangan
+            g2.drawPolyline(new int[]{cx - 7, cx - 6, cx + 6, cx + 7}, new int[]{cy - 4, cy + 10, cy + 10, cy - 4}, 4); // Badan
+            g2.drawLine(cx - 2, cy - 1, cx - 2, cy + 6);
+            g2.drawLine(cx + 2, cy - 1, cx + 2, cy + 6);
+            g2.dispose();
+        }
+    }
+
+    // Ringkasan sesi yang akan dihapus: garis aksen jenis sesi di kiri (seperti kartu KPI), mata kuliah, topik, lencana jenis, dan tenggat
+    private static class KotakSesi extends JComponent {
+        private final String mataKuliah;
+        private final String topik;
+        private final String idTeks;
+        private final String jenis;
+        private final String tenggat;
+        private final Color aksen;
+        private final Color lembut;
+        private final Color teksJenis;
+
+        KotakSesi(SesiBelajar sesi) {
+            JenisSesi js = sesi.getJenisSesiEnum();
+            mataKuliah = sesi.getMataKuliah();
+            topik = sesi.getTopik();
+            idTeks = "#" + sesi.getIdSesi();
+            jenis = js.getLabelTampil().toUpperCase();
+            tenggat = "Tenggat " + sesi.getTenggatWaktu().format(WaktuTenggatUtil.FORMAT_TENGGAT_RINGKAS);
+            aksen = StudyMateTheme.colorForJenisSesi(js.getKode());
+            lembut = StudyMateTheme.softColorForJenisSesi(js.getKode());
+            teksJenis = StudyMateTheme.textColorForJenisSesi(js.getKode());
+            setPreferredSize(new Dimension(100, 88));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, 88));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            int w = getWidth();
+            int h = getHeight();
+            int x = 18;
+
+            g2.setColor(StudyMateTheme.BG_SUBTLE);
+            g2.fillRoundRect(0, 0, w - 1, h - 1, 12, 12);
+            g2.setColor(StudyMateTheme.BORDER_SOFT);
+            g2.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
+            g2.setColor(aksen);
+            g2.fillRoundRect(0, 10, 4, h - 20, 4, 4);
+
+            g2.setFont(StudyMateTheme.FONT_CAPTION);
+            int lebarId = g2.getFontMetrics().stringWidth(idTeks);
+            g2.setColor(StudyMateTheme.TEXT_MUTED);
+            g2.drawString(idTeks, w - 14 - lebarId, 28);
+
+            g2.setFont(StudyMateTheme.FONT_BODY_BOLD);
+            g2.setColor(StudyMateTheme.TEXT_PRIMARY);
+            g2.drawString(potong(mataKuliah, g2.getFontMetrics(), w - x - 14 - lebarId - 10), x, 28);
+
+            g2.setFont(StudyMateTheme.FONT_BODY);
+            g2.setColor(StudyMateTheme.TEXT_SECONDARY);
+            g2.drawString(potong(topik, g2.getFontMetrics(), w - x - 14), x, 48);
+
+            // Lencana jenis sesi (titik + label) sama dengan badge pada tabel, diikuti tenggat
+            g2.setFont(StudyMateTheme.FONT_BADGE);
+            FontMetrics fb = g2.getFontMetrics();
+            int pillH = 22;
+            int dot = 6;
+            int jarak = 6;
+            int padX = 10;
+            int pillW = padX * 2 + dot + jarak + fb.stringWidth(jenis);
+            int py = h - 12 - pillH;
+            g2.setColor(lembut);
+            g2.fillRoundRect(x, py, pillW, pillH, pillH, pillH);
+            g2.setColor(aksen);
+            g2.fillOval(x + padX, py + (pillH - dot) / 2, dot, dot);
+            g2.setColor(teksJenis);
+            g2.drawString(jenis, x + padX + dot + jarak, py + (pillH - fb.getHeight()) / 2 + fb.getAscent());
+
+            g2.setFont(StudyMateTheme.FONT_CAPTION);
+            FontMetrics fc = g2.getFontMetrics();
+            int xt = x + pillW + 10;
+            g2.setColor(StudyMateTheme.TEXT_MUTED);
+            g2.drawString(potong(tenggat, fc, w - xt - 14), xt, py + (pillH - fc.getHeight()) / 2 + fc.getAscent());
+            g2.dispose();
         }
     }
 
