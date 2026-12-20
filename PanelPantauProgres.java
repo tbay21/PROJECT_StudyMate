@@ -1,45 +1,130 @@
 import java.awt.*;
+import java.awt.datatransfer.StringSelection;
+import java.awt.event.*;
 import java.time.*;
 import java.time.format.*;
 import java.util.*;
 import java.util.List; // Wajib ditulis spesifik agar tidak bentrok dengan java.awt.List
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 
 
-// Panel halaman Pantau Progres dengan timer realtime (countdown & overtime '+'), filter, dan rekap per jenis sesi
+// Panel halaman Pantau Progres modern & interaktif:
+// - Toolbar pencarian, filter jenis & status, kontrol pause/resume timer, segarkan, dan salin ringkasan
+// - KPI Cards + Circular Progress Ring + Deadline Terdekat + Rekap Jenis Sesi
+// - Mode Fokus Belajar (Pomodoro 15m/25m/45m/60m) terintegrasi dengan daftar sesi aktif
+// - Progres per Mata Kuliah interaktif (klik untuk menyaring, urutkan) + Timer Realtime Tenggat & Overtime
 public class PanelPantauProgres extends JPanel {
 
     private static final DateTimeFormatter FORMAT_JAM = DateTimeFormatter.ofPattern("HH:mm:ss");
+    private static final String FILTER_SEMUA = "SEMUA";
 
-    private final JadwalDAO jadwalDAO; // Opsional untuk aksi cepat "Tandai Selesai"
+    // Pilihan pengurutan daftar mata kuliah
+    private enum UrutMatkul {
+        PERSEN_TERTINGGI("Persentase Tertinggi"),
+        PERSEN_TERENDAH("Persentase Terendah"),
+        OVERTIME_TERBANYAK("Overtime Terbanyak"),
+        JUMLAH_SESI("Jumlah Sesi"),
+        NAMA_AZ("Nama A-Z");
+
+        final String label;
+
+        UrutMatkul(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    // Pilihan pengurutan daftar timer sesi
+    private enum UrutTimer {
+        PALING_MENDESAK("Paling Mendesak"),
+        DURASI_TERBESAR("Durasi Terbesar"),
+        TOPIK_AZ("Topik A-Z");
+
+        final String label;
+
+        UrutTimer(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    private final JadwalDAO jadwalDAO; // Opsional untuk aksi cepat "Tandai Selesai" / "Buka Lagi"
     private final Runnable onStatusBerubah; // Callback sinkronisasi ke MainFrame
 
+    // Header & Toolbar
     private StudyMateTheme.StatusBanner statusBanner;
+    private StudyMateTheme.ModernTextField txtCari;
     private JComboBox<String> cmbFilterJenis;
+    private JComboBox<String> cmbFilterStatus;
     private StudyMateTheme.PillBadge badgeTimerStatus;
+    private StudyMateTheme.ModernButton btnJedaTimer;
+    private StudyMateTheme.ModernButton btnSegarkan;
+    private StudyMateTheme.ModernButton btnSalinRingkasan;
 
+    // KPI Cards
     private StudyMateTheme.MetricCard cardTotalSesi;
     private StudyMateTheme.MetricCard cardSesiSelesai;
     private StudyMateTheme.MetricCard cardBelumSelesai;
     private StudyMateTheme.MetricCard cardTerlambat;
 
+    // Overall Progress + Donut Ring + Sorotan Deadline Terdekat
+    private CircularProgressRing ringKeseluruhan;
     private JLabel lblPersenKeseluruhan;
     private JLabel lblDetailKeseluruhan;
     private StudyMateTheme.ModernProgressBar barKeseluruhan;
     private StudyMateTheme.PillBadge badgeBebanProgres;
+    private StudyMateTheme.PillBadge badgeSisaDurasi;
+    private JLabel lblDeadlineTerdekatJudul;
+    private JLabel lblDeadlineTerdekatInfo;
+    private StudyMateTheme.ModernButton btnFokusTerdekat;
     private JPanel panelRekapJenis;
 
+    // Mode Fokus Belajar (Pomodoro)
+    private JComboBox<Object> cmbSesiFokus;
+    private JLabel lblFocusTimer;
+    private StudyMateTheme.PillBadge badgeFocusStatus;
+    private StudyMateTheme.ModernProgressBar barFocus;
+    private StudyMateTheme.ModernButton btnFocusMulai;
+    private StudyMateTheme.ModernButton btnFocusReset;
+    private final Map<Integer, StudyMateTheme.ModernButton> presetFocusButtons = new LinkedHashMap<>();
+
+    // Kolom Kiri (Mata Kuliah) & Kolom Kanan (Timer Realtime)
+    private JComboBox<UrutMatkul> cmbUrutMatkul;
+    private StudyMateTheme.ModernButton btnResetMatkul;
     private JPanel panelDaftarMatkul;
-    private JPanel panelTimerAktif;
+
+    private JComboBox<UrutTimer> cmbUrutTimer;
     private JCheckBox chkTampilkanSelesai;
     private JLabel lblSubTimer;
+    private JPanel panelTimerAktif;
 
-    // Data cache lokal & pengelolaan timer realtime berbasis Swing Timer (aman di EDT)
+    // Data cache lokal & state interaktif
     private List<SesiBelajar> semuaDataTerbaru = new ArrayList<>();
     private String jamSyncTerakhir = "-";
+    private String matkulTerpilih = null;
+    private SesiBelajar sesiTerdekatSaatIni = null;
+    private String ringkasanClipboardTerakhir = "";
+    private boolean sedangRender = false;
+
+    // State Swing Timer realtime & Mode Fokus
     private final List<KartuTimerSesi> kartuAktifBerjalan = new ArrayList<>();
     private final javax.swing.Timer timerRealtime;
     private boolean halamanAktif = false;
+    private boolean timerDijedaManual = false;
+
+    private int focusPresetMenit = 25;
+    private int focusSisaDetik = 25 * 60;
+    private boolean focusBerjalan = false;
 
     // Kelas internal untuk agregasi progres per mata kuliah
     private static class ProgresMatkul {
@@ -48,6 +133,7 @@ public class PanelPantauProgres extends JPanel {
         int selesai;
         int terlambat;
         int totalDurasi;
+        int sisaDurasi;
         double totalBeban;
         final List<String> daftarTopikBelum = new ArrayList<>();
 
@@ -57,6 +143,27 @@ public class PanelPantauProgres extends JPanel {
 
         double getPersenSelesai() {
             return totalSesi == 0 ? 0.0 : (selesai * 100.0 / totalSesi);
+        }
+    }
+
+    // Item wrapper untuk ComboBox Mode Fokus agar menampilkan label rapi
+    private static class ItemSesiFokus {
+        final SesiBelajar sesi;
+
+        ItemSesiFokus(SesiBelajar sesi) {
+            this.sesi = sesi;
+        }
+
+        @Override
+        public String toString() {
+            if (sesi == null) {
+                return "Fokus Bebas (Tanpa Sesi Terkait)";
+            }
+            String topik = sesi.getTopik();
+            if (topik.length() > 30) {
+                topik = topik.substring(0, 27) + "...";
+            }
+            return sesi.getMataKuliah() + " — " + topik;
         }
     }
 
@@ -86,38 +193,13 @@ public class PanelPantauProgres extends JPanel {
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
         content.setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24));
 
-        // 1. Baris atas: Banner status + filter jenis sesi + indikator live timer
-        JPanel topRow = new JPanel(new BorderLayout(12, 0));
-        topRow.setOpaque(false);
-        topRow.setAlignmentX(LEFT_ALIGNMENT);
-        topRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 64));
-
+        // 1. Banner Status + Toolbar Kontrol & Pencarian
         statusBanner = new StudyMateTheme.StatusBanner();
+        statusBanner.setAlignmentX(LEFT_ALIGNMENT);
         statusBanner.showMessage(StudyMateTheme.BannerType.INFO, "Membuka halaman Pantau Progres...");
 
-        StudyMateTheme.RoundedPanel controlCard = new StudyMateTheme.RoundedPanel(
-                10, StudyMateTheme.BG_SURFACE, StudyMateTheme.BORDER_SOFT
-        );
-        controlCard.setLayout(new FlowLayout(FlowLayout.RIGHT, 8, 6));
-
-        JLabel lblFilter = new JLabel("Jenis Sesi:");
-        lblFilter.setFont(StudyMateTheme.FONT_LABEL);
-        lblFilter.setForeground(StudyMateTheme.TEXT_SECONDARY);
-
-        cmbFilterJenis = new JComboBox<>(JenisSesi.semuaKodeDenganSemua());
-        StudyMateTheme.styleComboBox(cmbFilterJenis);
-        StudyMateTheme.applyJenisSesiComboRenderer(cmbFilterJenis);
-        cmbFilterJenis.setPreferredSize(new Dimension(175, 34));
-        cmbFilterJenis.addActionListener(e -> renderUlangTampilan());
-
-        badgeTimerStatus = new StudyMateTheme.PillBadge("TIMER SIAP", StudyMateTheme.BG_SUBTLE, StudyMateTheme.TEXT_MUTED);
-
-        controlCard.add(lblFilter);
-        controlCard.add(cmbFilterJenis);
-        controlCard.add(badgeTimerStatus);
-
-        topRow.add(statusBanner, BorderLayout.CENTER);
-        topRow.add(controlCard, BorderLayout.EAST);
+        StudyMateTheme.RoundedPanel toolbarCard = buatToolbarKontrol();
+        toolbarCard.setAlignmentX(LEFT_ALIGNMENT);
 
         // 2. Grid 4 Kartu KPI Utama
         JPanel gridKpi = new JPanel(new GridLayout(1, 4, 14, 0));
@@ -135,14 +217,180 @@ public class PanelPantauProgres extends JPanel {
         gridKpi.add(cardBelumSelesai);
         gridKpi.add(cardTerlambat);
 
-        // 3. Kartu Progres Penyelesaian Keseluruhan + Rekap Jenis Sesi
+        // 3. Kartu Progres Keseluruhan (Donut Ring + Bar + Deadline Terdekat + Rekap Jenis)
+        StudyMateTheme.RoundedPanel overallCard = buatKartuProgresKeseluruhan();
+        overallCard.setAlignmentX(LEFT_ALIGNMENT);
+
+        // 4. Kartu Mode Fokus Belajar (Pomodoro Timer)
+        StudyMateTheme.RoundedPanel focusCard = buatKartuModeFokus();
+        focusCard.setAlignmentX(LEFT_ALIGNMENT);
+
+        // 5. Bagian Bawah 2 Kolom: Progres per Mata Kuliah (kiri) + Timer Realtime Tenggat & Overtime (kanan)
+        JPanel bottomGrid = buatGridBawah();
+        bottomGrid.setAlignmentX(LEFT_ALIGNMENT);
+
+        content.add(statusBanner);
+        content.add(Box.createVerticalStrut(12));
+        content.add(toolbarCard);
+        content.add(Box.createVerticalStrut(14));
+        content.add(gridKpi);
+        content.add(Box.createVerticalStrut(14));
+        content.add(overallCard);
+        content.add(Box.createVerticalStrut(14));
+        content.add(focusCard);
+        content.add(Box.createVerticalStrut(16));
+        content.add(bottomGrid);
+
+        JScrollPane scrollPane = new JScrollPane(content);
+        StudyMateTheme.stylePageScrollPane(scrollPane);
+        add(scrollPane, BorderLayout.CENTER);
+    }
+
+    private StudyMateTheme.RoundedPanel buatToolbarKontrol() {
+        StudyMateTheme.RoundedPanel card = new StudyMateTheme.RoundedPanel(
+                12, StudyMateTheme.BG_SURFACE, StudyMateTheme.BORDER_SOFT
+        );
+        card.setLayout(new BorderLayout(12, 8));
+        card.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 108));
+
+        // Kiri: Pencarian + Filter Jenis + Filter Status
+        JPanel leftControls = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        leftControls.setOpaque(false);
+
+        txtCari = new StudyMateTheme.ModernTextField(16, "Cari topik atau mata kuliah...");
+        txtCari.setPreferredSize(new Dimension(210, 34));
+        txtCari.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                if (!sedangRender) renderUlangTampilan();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                if (!sedangRender) renderUlangTampilan();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                if (!sedangRender) renderUlangTampilan();
+            }
+        });
+
+        JLabel lblJenis = new JLabel("Jenis:");
+        lblJenis.setFont(StudyMateTheme.FONT_LABEL);
+        lblJenis.setForeground(StudyMateTheme.TEXT_SECONDARY);
+
+        cmbFilterJenis = new JComboBox<>(JenisSesi.semuaKodeDenganSemua());
+        StudyMateTheme.styleComboBox(cmbFilterJenis);
+        StudyMateTheme.applyJenisSesiComboRenderer(cmbFilterJenis);
+        cmbFilterJenis.setPreferredSize(new Dimension(150, 34));
+        cmbFilterJenis.addActionListener(e -> {
+            if (!sedangRender) renderUlangTampilan();
+        });
+
+        JLabel lblStatus = new JLabel("Status:");
+        lblStatus.setFont(StudyMateTheme.FONT_LABEL);
+        lblStatus.setForeground(StudyMateTheme.TEXT_SECONDARY);
+
+        cmbFilterStatus = new JComboBox<>(new String[]{"SEMUA", "BERJALAN", "SEGERA", "TERLAMBAT", "SELESAI"});
+        StudyMateTheme.styleComboBox(cmbFilterStatus);
+        cmbFilterStatus.setPreferredSize(new Dimension(132, 34));
+        cmbFilterStatus.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean isSelected, boolean cellHasFocus) {
+                JLabel lbl = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                String val = value == null ? "SEMUA" : value.toString();
+                switch (val) {
+                    case "BERJALAN":
+                        lbl.setText("Berjalan");
+                        break;
+                    case "SEGERA":
+                        lbl.setText("Segera (< 2 jam)");
+                        break;
+                    case "TERLAMBAT":
+                        lbl.setText("Terlambat");
+                        break;
+                    case "SELESAI":
+                        lbl.setText("Selesai");
+                        break;
+                    default:
+                        lbl.setText("Semua Status");
+                        break;
+                }
+                lbl.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+                return lbl;
+            }
+        });
+        cmbFilterStatus.addActionListener(e -> {
+            if (!sedangRender) renderUlangTampilan();
+        });
+
+        leftControls.add(txtCari);
+        leftControls.add(lblJenis);
+        leftControls.add(cmbFilterJenis);
+        leftControls.add(lblStatus);
+        leftControls.add(cmbFilterStatus);
+
+        // Kanan: Badge Live Timer + Tombol Jeda/Lanjut + Segarkan + Salin Ringkasan
+        JPanel rightControls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
+        rightControls.setOpaque(false);
+
+        badgeTimerStatus = new StudyMateTheme.PillBadge("TIMER SIAP", StudyMateTheme.BG_SUBTLE, StudyMateTheme.TEXT_MUTED);
+
+        btnJedaTimer = new StudyMateTheme.ModernButton("Jeda Timer", StudyMateTheme.ButtonVariant.SECONDARY);
+        btnJedaTimer.setFont(StudyMateTheme.FONT_BADGE);
+        btnJedaTimer.setMargin(new Insets(6, 11, 6, 11));
+        btnJedaTimer.addActionListener(e -> toggleJedaTimerManual());
+
+        btnSegarkan = new StudyMateTheme.ModernButton("Segarkan", StudyMateTheme.ButtonVariant.SECONDARY);
+        btnSegarkan.setFont(StudyMateTheme.FONT_BADGE);
+        btnSegarkan.setMargin(new Insets(6, 11, 6, 11));
+        btnSegarkan.addActionListener(e -> {
+            if (onStatusBerubah != null) {
+                tampilkanSedangMemuat();
+                onStatusBerubah.run();
+            } else {
+                jamSyncTerakhir = LocalTime.now().format(FORMAT_JAM);
+                renderUlangTampilan();
+            }
+        });
+
+        btnSalinRingkasan = new StudyMateTheme.ModernButton("Salin Ringkasan", StudyMateTheme.ButtonVariant.PRIMARY);
+        btnSalinRingkasan.setFont(StudyMateTheme.FONT_BADGE);
+        btnSalinRingkasan.setMargin(new Insets(6, 12, 6, 12));
+        btnSalinRingkasan.addActionListener(e -> salinRingkasanKeClipboard());
+
+        rightControls.add(badgeTimerStatus);
+        rightControls.add(btnJedaTimer);
+        rightControls.add(btnSegarkan);
+        rightControls.add(btnSalinRingkasan);
+
+        card.add(leftControls, BorderLayout.CENTER);
+        card.add(rightControls, BorderLayout.EAST);
+        return card;
+    }
+
+    private StudyMateTheme.RoundedPanel buatKartuProgresKeseluruhan() {
         StudyMateTheme.RoundedPanel overallCard = new StudyMateTheme.RoundedPanel();
         overallCard.setLayout(new BorderLayout(0, 12));
         overallCard.setBorder(BorderFactory.createEmptyBorder(18, 20, 16, 20));
-        overallCard.setAlignmentX(LEFT_ALIGNMENT);
 
-        JPanel overallTop = new JPanel(new BorderLayout(10, 0));
-        overallTop.setOpaque(false);
+        // Bagian atas: Donut Ring (kiri) + Info & Bar & Sorotan Deadline Terdekat (kanan)
+        JPanel topContent = new JPanel(new BorderLayout(20, 0));
+        topContent.setOpaque(false);
+
+        ringKeseluruhan = new CircularProgressRing(0.0, StudyMateTheme.PRIMARY);
+        ringKeseluruhan.setPreferredSize(new Dimension(112, 112));
+
+        JPanel rightInfo = new JPanel();
+        rightInfo.setOpaque(false);
+        rightInfo.setLayout(new BoxLayout(rightInfo, BoxLayout.Y_AXIS));
+
+        JPanel overallHeaderRow = new JPanel(new BorderLayout(10, 0));
+        overallHeaderRow.setOpaque(false);
+        overallHeaderRow.setAlignmentX(LEFT_ALIGNMENT);
 
         JPanel overallText = new JPanel();
         overallText.setOpaque(false);
@@ -160,20 +408,65 @@ public class PanelPantauProgres extends JPanel {
         overallText.add(Box.createVerticalStrut(3));
         overallText.add(lblDetailKeseluruhan);
 
-        JPanel overallRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        overallRight.setOpaque(false);
+        JPanel overallBadges = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        overallBadges.setOpaque(false);
+        badgeSisaDurasi = new StudyMateTheme.PillBadge("Sisa: 0 menit", StudyMateTheme.INFO_SOFT, StudyMateTheme.INFO_TEXT);
         badgeBebanProgres = new StudyMateTheme.PillBadge("Beban Selesai: 0.00 / 0.00", StudyMateTheme.PRIMARY_SOFT, StudyMateTheme.PRIMARY);
         lblPersenKeseluruhan = new JLabel("0.0%");
         lblPersenKeseluruhan.setFont(StudyMateTheme.FONT_METRIC_VALUE);
         lblPersenKeseluruhan.setForeground(StudyMateTheme.PRIMARY);
-        overallRight.add(badgeBebanProgres);
-        overallRight.add(lblPersenKeseluruhan);
+        overallBadges.add(badgeSisaDurasi);
+        overallBadges.add(badgeBebanProgres);
+        overallBadges.add(lblPersenKeseluruhan);
 
-        overallTop.add(overallText, BorderLayout.CENTER);
-        overallTop.add(overallRight, BorderLayout.EAST);
+        overallHeaderRow.add(overallText, BorderLayout.CENTER);
+        overallHeaderRow.add(overallBadges, BorderLayout.EAST);
 
         barKeseluruhan = new StudyMateTheme.ModernProgressBar(0.0, StudyMateTheme.PRIMARY);
-        barKeseluruhan.setPreferredSize(new Dimension(200, 15));
+        barKeseluruhan.setPreferredSize(new Dimension(200, 14));
+        barKeseluruhan.setMaximumSize(new Dimension(Integer.MAX_VALUE, 14));
+        barKeseluruhan.setAlignmentX(LEFT_ALIGNMENT);
+
+        // Strip Sorotan Deadline Terdekat
+        StudyMateTheme.RoundedPanel nearestStrip = new StudyMateTheme.RoundedPanel(
+                10, StudyMateTheme.BG_SUBTLE, StudyMateTheme.BORDER_SOFT
+        );
+        nearestStrip.setLayout(new BorderLayout(10, 0));
+        nearestStrip.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
+        nearestStrip.setAlignmentX(LEFT_ALIGNMENT);
+        nearestStrip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
+
+        JPanel nearestText = new JPanel();
+        nearestText.setOpaque(false);
+        nearestText.setLayout(new BoxLayout(nearestText, BoxLayout.Y_AXIS));
+
+        lblDeadlineTerdekatJudul = new JLabel("Tenggat Terdekat: Belum ada sesi aktif");
+        lblDeadlineTerdekatJudul.setFont(StudyMateTheme.FONT_LABEL);
+        lblDeadlineTerdekatJudul.setForeground(StudyMateTheme.TEXT_PRIMARY);
+
+        lblDeadlineTerdekatInfo = new JLabel("Tambahkan sesi belajar untuk melihat prioritas terdekat.");
+        lblDeadlineTerdekatInfo.setFont(StudyMateTheme.FONT_CAPTION);
+        lblDeadlineTerdekatInfo.setForeground(StudyMateTheme.TEXT_MUTED);
+
+        nearestText.add(lblDeadlineTerdekatJudul);
+        nearestText.add(lblDeadlineTerdekatInfo);
+
+        btnFokusTerdekat = new StudyMateTheme.ModernButton("Fokuskan Sesi Ini", StudyMateTheme.ButtonVariant.CHIP);
+        btnFokusTerdekat.setFont(StudyMateTheme.FONT_BADGE);
+        btnFokusTerdekat.setEnabled(false);
+        btnFokusTerdekat.addActionListener(e -> fokuskanSesiTerdekat());
+
+        nearestStrip.add(nearestText, BorderLayout.CENTER);
+        nearestStrip.add(btnFokusTerdekat, BorderLayout.EAST);
+
+        rightInfo.add(overallHeaderRow);
+        rightInfo.add(Box.createVerticalStrut(10));
+        rightInfo.add(barKeseluruhan);
+        rightInfo.add(Box.createVerticalStrut(10));
+        rightInfo.add(nearestStrip);
+
+        topContent.add(ringKeseluruhan, BorderLayout.WEST);
+        topContent.add(rightInfo, BorderLayout.CENTER);
 
         // Strip rekap jumlah & penyelesaian per jenis sesi (klik untuk memfilter)
         JPanel rekapWrap = new JPanel(new BorderLayout(0, 6));
@@ -190,14 +483,102 @@ public class PanelPantauProgres extends JPanel {
         rekapWrap.add(lblRekapTitle, BorderLayout.NORTH);
         rekapWrap.add(panelRekapJenis, BorderLayout.CENTER);
 
-        overallCard.add(overallTop, BorderLayout.NORTH);
-        overallCard.add(barKeseluruhan, BorderLayout.CENTER);
+        overallCard.add(topContent, BorderLayout.CENTER);
         overallCard.add(rekapWrap, BorderLayout.SOUTH);
+        return overallCard;
+    }
 
-        // 4. Bagian Bawah 2 Kolom: Progres per Mata Kuliah (kiri) + Timer Realtime Tenggat & Overtime (kanan)
+    private StudyMateTheme.RoundedPanel buatKartuModeFokus() {
+        StudyMateTheme.RoundedPanel focusCard = new StudyMateTheme.RoundedPanel(
+                12, StudyMateTheme.BG_SURFACE, StudyMateTheme.BORDER_SOFT
+        );
+        focusCard.setLayout(new BorderLayout(16, 10));
+        focusCard.setBorder(BorderFactory.createEmptyBorder(14, 20, 14, 20));
+        focusCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, 122));
+
+        // Kiri: Judul + Pemilih Sesi + Preset Durasi
+        JPanel leftBox = new JPanel();
+        leftBox.setOpaque(false);
+        leftBox.setLayout(new BoxLayout(leftBox, BoxLayout.Y_AXIS));
+
+        JPanel titleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        titleRow.setOpaque(false);
+        titleRow.setAlignmentX(LEFT_ALIGNMENT);
+
+        JLabel lblTitle = new JLabel("Mode Fokus Belajar (Pomodoro)");
+        lblTitle.setFont(StudyMateTheme.FONT_SECTION_TITLE);
+        lblTitle.setForeground(StudyMateTheme.TEXT_PRIMARY);
+
+        badgeFocusStatus = new StudyMateTheme.PillBadge("SIAP", StudyMateTheme.BG_SUBTLE, StudyMateTheme.TEXT_MUTED);
+        titleRow.add(lblTitle);
+        titleRow.add(badgeFocusStatus);
+
+        JPanel selectorRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        selectorRow.setOpaque(false);
+        selectorRow.setAlignmentX(LEFT_ALIGNMENT);
+
+        cmbSesiFokus = new JComboBox<>();
+        StudyMateTheme.styleComboBox(cmbSesiFokus);
+        cmbSesiFokus.setPreferredSize(new Dimension(280, 32));
+        cmbSesiFokus.addItem(new ItemSesiFokus(null));
+
+        int[] presets = {15, 25, 45, 60};
+        for (int menit : presets) {
+            StudyMateTheme.ModernButton btnPreset = new StudyMateTheme.ModernButton(
+                    menit + "m", StudyMateTheme.ButtonVariant.CHIP
+            );
+            btnPreset.setFont(StudyMateTheme.FONT_BADGE);
+            btnPreset.setSelectedChip(menit == focusPresetMenit);
+            btnPreset.addActionListener(e -> pilihPresetFokus(menit));
+            presetFocusButtons.put(menit, btnPreset);
+            selectorRow.add(btnPreset);
+        }
+        selectorRow.add(Box.createHorizontalStrut(4));
+        selectorRow.add(cmbSesiFokus);
+
+        leftBox.add(titleRow);
+        leftBox.add(Box.createVerticalStrut(4));
+        leftBox.add(selectorRow);
+
+        // Kanan: Angka Countdown Fokus + Progress Bar + Tombol Mulai/Reset
+        JPanel rightBox = new JPanel(new BorderLayout(12, 6));
+        rightBox.setOpaque(false);
+
+        JPanel timerAndActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        timerAndActions.setOpaque(false);
+
+        lblFocusTimer = new JLabel(formatMenitDetik(focusSisaDetik));
+        lblFocusTimer.setFont(new Font(StudyMateTheme.FONT_TIMER.getFamily(), Font.BOLD, 24));
+        lblFocusTimer.setForeground(StudyMateTheme.PRIMARY);
+
+        btnFocusMulai = new StudyMateTheme.ModernButton("Mulai Fokus", StudyMateTheme.ButtonVariant.PRIMARY);
+        btnFocusMulai.setFont(StudyMateTheme.FONT_BADGE);
+        btnFocusMulai.setMargin(new Insets(6, 14, 6, 14));
+        btnFocusMulai.addActionListener(e -> toggleFocusTimer());
+
+        btnFocusReset = new StudyMateTheme.ModernButton("Reset", StudyMateTheme.ButtonVariant.SECONDARY);
+        btnFocusReset.setFont(StudyMateTheme.FONT_BADGE);
+        btnFocusReset.setMargin(new Insets(6, 11, 6, 11));
+        btnFocusReset.addActionListener(e -> resetFocusTimer());
+
+        timerAndActions.add(lblFocusTimer);
+        timerAndActions.add(btnFocusMulai);
+        timerAndActions.add(btnFocusReset);
+
+        barFocus = new StudyMateTheme.ModernProgressBar(0.0, StudyMateTheme.PRIMARY);
+        barFocus.setPreferredSize(new Dimension(240, 8));
+
+        rightBox.add(timerAndActions, BorderLayout.CENTER);
+        rightBox.add(barFocus, BorderLayout.SOUTH);
+
+        focusCard.add(leftBox, BorderLayout.CENTER);
+        focusCard.add(rightBox, BorderLayout.EAST);
+        return focusCard;
+    }
+
+    private JPanel buatGridBawah() {
         JPanel bottomGrid = new JPanel(new GridBagLayout());
         bottomGrid.setOpaque(false);
-        bottomGrid.setAlignmentX(LEFT_ALIGNMENT);
 
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.gridy = 0;
@@ -210,18 +591,45 @@ public class PanelPantauProgres extends JPanel {
         cardMatkul.setLayout(new BorderLayout(0, 12));
         cardMatkul.setBorder(BorderFactory.createEmptyBorder(18, 20, 18, 20));
 
-        JPanel headerMatkul = new JPanel();
+        JPanel headerMatkul = new JPanel(new BorderLayout(8, 4));
         headerMatkul.setOpaque(false);
-        headerMatkul.setLayout(new BoxLayout(headerMatkul, BoxLayout.Y_AXIS));
-        JLabel lblJudulMatkul = new JLabel("Progres Penyelesaian per Mata Kuliah");
+
+        JPanel matkulTitleBox = new JPanel();
+        matkulTitleBox.setOpaque(false);
+        matkulTitleBox.setLayout(new BoxLayout(matkulTitleBox, BoxLayout.Y_AXIS));
+        JLabel lblJudulMatkul = new JLabel("Progres per Mata Kuliah");
         lblJudulMatkul.setFont(StudyMateTheme.FONT_SECTION_TITLE);
         lblJudulMatkul.setForeground(StudyMateTheme.TEXT_PRIMARY);
-        JLabel lblSubMatkul = new JLabel("Diurutkan berdasarkan persentase penyelesaian dan jumlah sesi.");
+        JLabel lblSubMatkul = new JLabel("Klik kartu mata kuliah untuk menyaring timer di sebelah kanan.");
         lblSubMatkul.setFont(StudyMateTheme.FONT_CAPTION);
         lblSubMatkul.setForeground(StudyMateTheme.TEXT_MUTED);
-        headerMatkul.add(lblJudulMatkul);
-        headerMatkul.add(Box.createVerticalStrut(3));
-        headerMatkul.add(lblSubMatkul);
+        matkulTitleBox.add(lblJudulMatkul);
+        matkulTitleBox.add(Box.createVerticalStrut(3));
+        matkulTitleBox.add(lblSubMatkul);
+
+        JPanel matkulControls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        matkulControls.setOpaque(false);
+
+        btnResetMatkul = new StudyMateTheme.ModernButton("Reset Filter", StudyMateTheme.ButtonVariant.CHIP);
+        btnResetMatkul.setFont(StudyMateTheme.FONT_BADGE);
+        btnResetMatkul.setVisible(false);
+        btnResetMatkul.addActionListener(e -> {
+            matkulTerpilih = null;
+            renderUlangTampilan();
+        });
+
+        cmbUrutMatkul = new JComboBox<>(UrutMatkul.values());
+        StudyMateTheme.styleComboBox(cmbUrutMatkul);
+        cmbUrutMatkul.setPreferredSize(new Dimension(168, 32));
+        cmbUrutMatkul.addActionListener(e -> {
+            if (!sedangRender) renderUlangTampilan();
+        });
+
+        matkulControls.add(btnResetMatkul);
+        matkulControls.add(cmbUrutMatkul);
+
+        headerMatkul.add(matkulTitleBox, BorderLayout.CENTER);
+        headerMatkul.add(matkulControls, BorderLayout.EAST);
 
         panelDaftarMatkul = new JPanel();
         panelDaftarMatkul.setOpaque(false);
@@ -251,6 +659,16 @@ public class PanelPantauProgres extends JPanel {
         timerTitleBox.add(Box.createVerticalStrut(3));
         timerTitleBox.add(lblSubTimer);
 
+        JPanel timerControls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        timerControls.setOpaque(false);
+
+        cmbUrutTimer = new JComboBox<>(UrutTimer.values());
+        StudyMateTheme.styleComboBox(cmbUrutTimer);
+        cmbUrutTimer.setPreferredSize(new Dimension(145, 32));
+        cmbUrutTimer.addActionListener(e -> {
+            if (!sedangRender) renderUlangTampilan();
+        });
+
         chkTampilkanSelesai = new JCheckBox("Tampilkan selesai");
         chkTampilkanSelesai.setSelected(true);
         chkTampilkanSelesai.setOpaque(false);
@@ -258,10 +676,15 @@ public class PanelPantauProgres extends JPanel {
         chkTampilkanSelesai.setForeground(StudyMateTheme.TEXT_SECONDARY);
         chkTampilkanSelesai.setFocusPainted(false);
         chkTampilkanSelesai.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        chkTampilkanSelesai.addActionListener(e -> renderUlangTampilan());
+        chkTampilkanSelesai.addActionListener(e -> {
+            if (!sedangRender) renderUlangTampilan();
+        });
+
+        timerControls.add(cmbUrutTimer);
+        timerControls.add(chkTampilkanSelesai);
 
         headerTimer.add(timerTitleBox, BorderLayout.CENTER);
-        headerTimer.add(chkTampilkanSelesai, BorderLayout.EAST);
+        headerTimer.add(timerControls, BorderLayout.EAST);
 
         panelTimerAktif = new JPanel();
         panelTimerAktif.setOpaque(false);
@@ -271,26 +694,16 @@ public class PanelPantauProgres extends JPanel {
         cardTimer.add(panelTimerAktif, BorderLayout.CENTER);
 
         gbc.gridx = 0;
-        gbc.weightx = 0.48;
+        gbc.weightx = 0.45;
         gbc.insets = new Insets(0, 0, 0, 16);
         bottomGrid.add(cardMatkul, gbc);
 
         gbc.gridx = 1;
-        gbc.weightx = 0.52;
+        gbc.weightx = 0.55;
         gbc.insets = new Insets(0, 0, 0, 0);
         bottomGrid.add(cardTimer, gbc);
 
-        content.add(topRow);
-        content.add(Box.createVerticalStrut(14));
-        content.add(gridKpi);
-        content.add(Box.createVerticalStrut(14));
-        content.add(overallCard);
-        content.add(Box.createVerticalStrut(16));
-        content.add(bottomGrid);
-
-        JScrollPane scrollPane = new JScrollPane(content);
-        StudyMateTheme.stylePageScrollPane(scrollPane);
-        add(scrollPane, BorderLayout.CENTER);
+        return bottomGrid;
     }
 
     // === MANAJEMEN SIKLUS HIDUP SWING TIMER (MENCEGAH MEMORY LEAK) ===
@@ -344,11 +757,13 @@ public class PanelPantauProgres extends JPanel {
     public void bersihkanSumberDaya() {
         Runnable task = () -> {
             halamanAktif = false;
+            focusBerjalan = false;
             if (timerRealtime.isRunning()) {
                 timerRealtime.stop();
             }
             kartuAktifBerjalan.clear();
             perbaruiBadgeStatusTimer();
+            perbaruiUiFocusTimer();
         };
         if (SwingUtilities.isEventDispatchThread()) {
             task.run();
@@ -370,9 +785,16 @@ public class PanelPantauProgres extends JPanel {
         super.removeNotify();
     }
 
-    // Menyalakan atau mematikan Swing Timer berdasarkan kondisi halaman aktif & jumlah item berjalan
+    private void toggleJedaTimerManual() {
+        timerDijedaManual = !timerDijedaManual;
+        btnJedaTimer.setText(timerDijedaManual ? "Lanjut Timer" : "Jeda Timer");
+        evaluasiStatusTimer();
+    }
+
+    // Menyalakan atau mematikan Swing Timer berdasarkan kondisi halaman aktif, jeda manual, & item/fokus berjalan
     private void evaluasiStatusTimer() {
-        if (halamanAktif && !kartuAktifBerjalan.isEmpty()) {
+        boolean perluJalan = halamanAktif && !timerDijedaManual && (!kartuAktifBerjalan.isEmpty() || focusBerjalan);
+        if (perluJalan) {
             if (!timerRealtime.isRunning()) {
                 timerRealtime.start();
             }
@@ -385,9 +807,9 @@ public class PanelPantauProgres extends JPanel {
         perbaruiBadgeStatusTimer();
     }
 
-    // Handler Swing Timer setiap 1 detik di EDT untuk memperbarui semua sesi berjalan
+    // Handler Swing Timer setiap 1 detik di EDT untuk memperbarui semua sesi berjalan & mode fokus
     private void onTickRealtime() {
-        if (!halamanAktif || kartuAktifBerjalan.isEmpty()) {
+        if (!halamanAktif || timerDijedaManual || (kartuAktifBerjalan.isEmpty() && !focusBerjalan)) {
             if (timerRealtime.isRunning()) {
                 timerRealtime.stop();
             }
@@ -404,6 +826,19 @@ public class PanelPantauProgres extends JPanel {
             }
         }
 
+        // Tick Mode Fokus Belajar jika aktif
+        if (focusBerjalan) {
+            if (focusSisaDetik > 0) {
+                focusSisaDetik--;
+                perbaruiUiFocusTimer();
+            }
+            if (focusSisaDetik <= 0) {
+                focusBerjalan = false;
+                perbaruiUiFocusTimer();
+                tanganiFocusSelesai();
+            }
+        }
+
         perbaruiBadgeStatusTimer();
 
         // Jika ada sesi yang baru saja melewati tenggat pada detik ini, perbarui KPI & status matkul secara langsung
@@ -413,16 +848,160 @@ public class PanelPantauProgres extends JPanel {
     }
 
     private void perbaruiBadgeStatusTimer() {
-        if (timerRealtime.isRunning()) {
+        if (timerDijedaManual) {
+            badgeTimerStatus.setText("DIJEDA MANUAL");
+            badgeTimerStatus.setBadgeColors(StudyMateTheme.WARNING_SOFT, StudyMateTheme.WARNING_TEXT);
+        } else if (timerRealtime.isRunning()) {
             badgeTimerStatus.setText("LIVE • " + LocalTime.now().format(FORMAT_JAM));
             badgeTimerStatus.setBadgeColors(StudyMateTheme.SUCCESS_SOFT, StudyMateTheme.SUCCESS_TEXT);
-        } else if (kartuAktifBerjalan.isEmpty()) {
+        } else if (kartuAktifBerjalan.isEmpty() && !focusBerjalan) {
             badgeTimerStatus.setText("TIMER BERHENTI");
             badgeTimerStatus.setBadgeColors(StudyMateTheme.BG_SUBTLE, StudyMateTheme.TEXT_MUTED);
         } else {
             badgeTimerStatus.setText("TIMER DIJEDA");
             badgeTimerStatus.setBadgeColors(StudyMateTheme.WARNING_SOFT, StudyMateTheme.WARNING_TEXT);
         }
+    }
+
+    // === MODE FOKUS BELAJAR (POMODORO) ===
+
+    private void pilihPresetFokus(int menit) {
+        this.focusPresetMenit = menit;
+        this.focusBerjalan = false;
+        this.focusSisaDetik = menit * 60;
+        for (Map.Entry<Integer, StudyMateTheme.ModernButton> entry : presetFocusButtons.entrySet()) {
+            entry.getValue().setSelectedChip(entry.getKey() == menit);
+        }
+        perbaruiUiFocusTimer();
+        evaluasiStatusTimer();
+    }
+
+    private void toggleFocusTimer() {
+        if (focusSisaDetik <= 0) {
+            focusSisaDetik = focusPresetMenit * 60;
+        }
+        focusBerjalan = !focusBerjalan;
+        if (focusBerjalan && timerDijedaManual) {
+            timerDijedaManual = false;
+            btnJedaTimer.setText("Jeda Timer");
+        }
+        perbaruiUiFocusTimer();
+        evaluasiStatusTimer();
+    }
+
+    private void resetFocusTimer() {
+        focusBerjalan = false;
+        focusSisaDetik = focusPresetMenit * 60;
+        perbaruiUiFocusTimer();
+        evaluasiStatusTimer();
+    }
+
+    private void perbaruiUiFocusTimer() {
+        int totalDetikPreset = Math.max(1, focusPresetMenit * 60);
+        double persen = ((totalDetikPreset - focusSisaDetik) * 100.0) / totalDetikPreset;
+        lblFocusTimer.setText(formatMenitDetik(focusSisaDetik));
+
+        if (focusBerjalan) {
+            btnFocusMulai.setText("Jeda Fokus");
+            badgeFocusStatus.setText("FOKUS BERJALAN");
+            badgeFocusStatus.setBadgeColors(StudyMateTheme.PRIMARY_SOFT, StudyMateTheme.PRIMARY);
+            lblFocusTimer.setForeground(StudyMateTheme.PRIMARY);
+            barFocus.setProgress(persen, StudyMateTheme.PRIMARY);
+        } else if (focusSisaDetik == 0) {
+            btnFocusMulai.setText("Mulai Ulang");
+            badgeFocusStatus.setText("SESI FOKUS SELESAI");
+            badgeFocusStatus.setBadgeColors(StudyMateTheme.SUCCESS_SOFT, StudyMateTheme.SUCCESS_TEXT);
+            lblFocusTimer.setForeground(StudyMateTheme.SUCCESS);
+            barFocus.setProgress(100.0, StudyMateTheme.SUCCESS);
+        } else if (focusSisaDetik < totalDetikPreset) {
+            btnFocusMulai.setText("Lanjut Fokus");
+            badgeFocusStatus.setText("DIJEDA");
+            badgeFocusStatus.setBadgeColors(StudyMateTheme.WARNING_SOFT, StudyMateTheme.WARNING_TEXT);
+            lblFocusTimer.setForeground(StudyMateTheme.WARNING_TEXT);
+            barFocus.setProgress(persen, StudyMateTheme.WARNING);
+        } else {
+            btnFocusMulai.setText("Mulai Fokus");
+            badgeFocusStatus.setText("SIAP");
+            badgeFocusStatus.setBadgeColors(StudyMateTheme.BG_SUBTLE, StudyMateTheme.TEXT_MUTED);
+            lblFocusTimer.setForeground(StudyMateTheme.PRIMARY);
+            barFocus.setProgress(0.0, StudyMateTheme.PRIMARY);
+        }
+    }
+
+    private void tanganiFocusSelesai() {
+        Toolkit.getDefaultToolkit().beep();
+        Object terpilih = cmbSesiFokus.getSelectedItem();
+        SesiBelajar sesiFokus = (terpilih instanceof ItemSesiFokus) ? ((ItemSesiFokus) terpilih).sesi : null;
+
+        if (sesiFokus != null && !sesiFokus.isSelesai() && jadwalDAO != null) {
+            int pilihan = JOptionPane.showConfirmDialog(
+                    this,
+                    "Waktu fokus " + focusPresetMenit + " menit telah selesai!\n"
+                            + "Apakah Anda ingin menandai sesi \"" + sesiFokus.getTopik() + "\" sebagai SELESAI?",
+                    "Sesi Fokus Selesai",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            if (pilihan == JOptionPane.YES_OPTION) {
+                ubahStatusSesiCepat(sesiFokus, true, null);
+            }
+        } else {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Waktu fokus " + focusPresetMenit + " menit telah selesai! Pertahankan konsistensi belajar Anda.",
+                    "Sesi Fokus Selesai",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+        }
+    }
+
+    private void fokuskanSesiTerdekat() {
+        if (sesiTerdekatSaatIni == null) {
+            return;
+        }
+        for (int i = 0; i < cmbSesiFokus.getItemCount(); i++) {
+            Object obj = cmbSesiFokus.getItemAt(i);
+            if (obj instanceof ItemSesiFokus) {
+                ItemSesiFokus item = (ItemSesiFokus) obj;
+                if (item.sesi != null && item.sesi.getIdSesi() == sesiTerdekatSaatIni.getIdSesi()) {
+                    cmbSesiFokus.setSelectedIndex(i);
+                    break;
+                }
+            }
+        }
+        if (!focusBerjalan) {
+            toggleFocusTimer();
+        }
+        statusBanner.showMessage(
+                StudyMateTheme.BannerType.INFO,
+                "Mode Fokus diarahkan ke: \"" + sesiTerdekatSaatIni.getTopik() + "\"."
+        );
+    }
+
+    private void perbaruiDropdownSesiFokus(List<SesiBelajar> semuaSesiBelum) {
+        Object terpilihSebelumnya = cmbSesiFokus.getSelectedItem();
+        int idSebelumnya = (terpilihSebelumnya instanceof ItemSesiFokus && ((ItemSesiFokus) terpilihSebelumnya).sesi != null)
+                ? ((ItemSesiFokus) terpilihSebelumnya).sesi.getIdSesi()
+                : -1;
+
+        cmbSesiFokus.removeAllItems();
+        cmbSesiFokus.addItem(new ItemSesiFokus(null));
+        int indexPilih = 0;
+        for (int i = 0; i < semuaSesiBelum.size(); i++) {
+            SesiBelajar s = semuaSesiBelum.get(i);
+            cmbSesiFokus.addItem(new ItemSesiFokus(s));
+            if (s.getIdSesi() == idSebelumnya) {
+                indexPilih = i + 1;
+            }
+        }
+        cmbSesiFokus.setSelectedIndex(indexPilih);
+    }
+
+    private static String formatMenitDetik(int totalDetik) {
+        int aman = Math.max(0, totalDetik);
+        int menit = aman / 60;
+        int detik = aman % 60;
+        return String.format("%02d:%02d", menit, detik);
     }
 
     // === PEMBARUAN DATA & RENDER UI ===
@@ -454,127 +1033,279 @@ public class PanelPantauProgres extends JPanel {
         });
     }
 
-    // Membangun ulang seluruh KPI, rekap jenis sesi, progres per mata kuliah, dan kartu timer realtime
+    // Membangun ulang seluruh KPI, ring progres, rekap jenis sesi, progres matkul, dan kartu timer realtime
     private void renderUlangTampilan() {
-        LocalDateTime sekarang = LocalDateTime.now();
-        String filterJenis = (String) cmbFilterJenis.getSelectedItem();
-        if (filterJenis == null) {
-            filterJenis = "SEMUA";
-        }
+        sedangRender = true;
+        try {
+            LocalDateTime sekarang = LocalDateTime.now();
+            String filterJenis = (String) cmbFilterJenis.getSelectedItem();
+            if (filterJenis == null) filterJenis = FILTER_SEMUA;
 
-        // 1. Hitung rekap global untuk setiap JenisSesi (untuk strip rekap interaktif)
-        Map<JenisSesi, int[]> rekapJenis = new EnumMap<>(JenisSesi.class);
-        for (JenisSesi js : JenisSesi.values()) {
-            rekapJenis.put(js, new int[3]); // [0]=total, [1]=selesai, [2]=terlambat
-        }
-        for (SesiBelajar sesi : semuaDataTerbaru) {
-            JenisSesi js = sesi.getJenisSesiEnum();
-            int[] stat = rekapJenis.get(js);
-            stat[0]++;
-            if (sesi.isSelesai()) {
-                stat[1]++;
-            } else if (sesi.isTerlambat(sekarang)) {
-                stat[2]++;
+            String filterStatus = (String) cmbFilterStatus.getSelectedItem();
+            if (filterStatus == null) filterStatus = FILTER_SEMUA;
+
+            String keyword = txtCari.getText() == null ? "" : txtCari.getText().trim().toLowerCase();
+
+            // 1. Hitung rekap global untuk setiap JenisSesi (untuk strip rekap interaktif)
+            Map<JenisSesi, int[]> rekapJenis = new EnumMap<>(JenisSesi.class);
+            for (JenisSesi js : JenisSesi.values()) {
+                rekapJenis.put(js, new int[3]); // [0]=total, [1]=selesai, [2]=terlambat
             }
-        }
-        bangunStripRekapJenis(rekapJenis, filterJenis);
+            List<SesiBelajar> semuaBelumGlobal = new ArrayList<>();
+            for (SesiBelajar sesi : semuaDataTerbaru) {
+                JenisSesi js = sesi.getJenisSesiEnum();
+                int[] stat = rekapJenis.get(js);
+                stat[0]++;
+                if (sesi.isSelesai()) {
+                    stat[1]++;
+                } else {
+                    semuaBelumGlobal.add(sesi);
+                    if (sesi.isTerlambat(sekarang)) {
+                        stat[2]++;
+                    }
+                }
+            }
+            bangunStripRekapJenis(rekapJenis, filterJenis);
+            perbaruiDropdownSesiFokus(semuaBelumGlobal);
 
-        // 2. Saring data berdasarkan filter Jenis Sesi aktif
-        List<SesiBelajar> data = new ArrayList<>();
-        for (SesiBelajar sesi : semuaDataTerbaru) {
-            if (!"SEMUA".equalsIgnoreCase(filterJenis)) {
-                if (!sesi.getJenisSesiEnum().getKode().equalsIgnoreCase(filterJenis)) {
+            // 2. Saring data berdasarkan filter Jenis Sesi, Status, dan Keyword pencarian
+            List<SesiBelajar> data = new ArrayList<>();
+            for (SesiBelajar sesi : semuaDataTerbaru) {
+                if (!FILTER_SEMUA.equalsIgnoreCase(filterJenis)
+                        && !sesi.getJenisSesiEnum().getKode().equalsIgnoreCase(filterJenis)) {
                     continue;
                 }
+                if (!keyword.isEmpty()) {
+                    String topikLower = sesi.getTopik().toLowerCase();
+                    String matkulLower = sesi.getMataKuliah().toLowerCase();
+                    if (!topikLower.contains(keyword) && !matkulLower.contains(keyword)) {
+                        continue;
+                    }
+                }
+                if (!FILTER_SEMUA.equalsIgnoreCase(filterStatus)) {
+                    WaktuTenggatUtil.InfoWaktu info = WaktuTenggatUtil.evaluasi(sesi, sekarang);
+                    if ("SELESAI".equals(filterStatus) && !sesi.isSelesai()) continue;
+                    if ("TERLAMBAT".equals(filterStatus) && info.getStatusWaktu() != WaktuTenggatUtil.StatusWaktu.TERLAMBAT) continue;
+                    if ("SEGERA".equals(filterStatus) && info.getStatusWaktu() != WaktuTenggatUtil.StatusWaktu.SEGERA) continue;
+                    if ("BERJALAN".equals(filterStatus) && info.getStatusWaktu() != WaktuTenggatUtil.StatusWaktu.TERJADWAL) continue;
+                }
+                data.add(sesi);
             }
-            data.add(sesi);
-        }
 
-        int totalSesi = data.size();
-        int jumlahSelesai = 0;
-        int jumlahTerlambat = 0;
-        int jumlahTerjadwal = 0;
-        double totalBeban = 0.0;
-        double bebanSelesai = 0.0;
-
-        Map<String, ProgresMatkul> petaMatkul = new LinkedHashMap<>();
-        List<SesiBelajar> sesiBelum = new ArrayList<>();
-        List<SesiBelajar> sesiSelesaiList = new ArrayList<>();
-
-        for (SesiBelajar sesi : data) {
-            DapatDipantau pantauan = sesi;
-            double beban = sesi.hitungBebanBelajar();
-            totalBeban += beban;
-
-            ProgresMatkul pm = petaMatkul.computeIfAbsent(sesi.getMataKuliah(), ProgresMatkul::new);
-            pm.totalSesi++;
-            pm.totalDurasi += sesi.getDurasiMenit();
-            pm.totalBeban += beban;
-
-            if (pantauan.isSelesai()) {
-                jumlahSelesai++;
-                bebanSelesai += beban;
-                pm.selesai++;
-                sesiSelesaiList.add(sesi);
-            } else {
-                sesiBelum.add(sesi);
-                pm.daftarTopikBelum.add(sesi.getTopik());
-                if (sesi.isTerlambat(sekarang)) {
-                    jumlahTerlambat++;
-                    pm.terlambat++;
-                } else {
-                    jumlahTerjadwal++;
+            // Validasi apakah matkulTerpilih masih ada di data
+            if (matkulTerpilih != null) {
+                boolean masihAda = false;
+                for (SesiBelajar s : data) {
+                    if (s.getMataKuliah().equalsIgnoreCase(matkulTerpilih)) {
+                        masihAda = true;
+                        break;
+                    }
+                }
+                if (!masihAda) {
+                    matkulTerpilih = null;
                 }
             }
+            btnResetMatkul.setVisible(matkulTerpilih != null);
+
+            int totalSesi = data.size();
+            int jumlahSelesai = 0;
+            int jumlahTerlambat = 0;
+            int jumlahSegera = 0;
+            int jumlahTerjadwal = 0;
+            int totalMenitSelesai = 0;
+            int totalMenitSisa = 0;
+            double totalBeban = 0.0;
+            double bebanSelesai = 0.0;
+
+            Map<String, ProgresMatkul> petaMatkul = new LinkedHashMap<>();
+            List<SesiBelajar> sesiBelumAll = new ArrayList<>();
+            List<SesiBelajar> sesiBelumTampil = new ArrayList<>();
+            List<SesiBelajar> sesiSelesaiTampil = new ArrayList<>();
+
+            for (SesiBelajar sesi : data) {
+                DapatDipantau pantauan = sesi;
+                double beban = sesi.hitungBebanBelajar();
+                totalBeban += beban;
+
+                ProgresMatkul pm = petaMatkul.computeIfAbsent(sesi.getMataKuliah(), ProgresMatkul::new);
+                pm.totalSesi++;
+                pm.totalDurasi += sesi.getDurasiMenit();
+                pm.totalBeban += beban;
+
+                boolean cocokMatkulTerpilih = (matkulTerpilih == null || sesi.getMataKuliah().equalsIgnoreCase(matkulTerpilih));
+
+                if (pantauan.isSelesai()) {
+                    jumlahSelesai++;
+                    totalMenitSelesai += sesi.getDurasiMenit();
+                    bebanSelesai += beban;
+                    pm.selesai++;
+                    if (cocokMatkulTerpilih) {
+                        sesiSelesaiTampil.add(sesi);
+                    }
+                } else {
+                    sesiBelumAll.add(sesi);
+                    totalMenitSisa += sesi.getDurasiMenit();
+                    pm.sisaDurasi += sesi.getDurasiMenit();
+                    pm.daftarTopikBelum.add(sesi.getTopik());
+
+                    WaktuTenggatUtil.InfoWaktu info = WaktuTenggatUtil.evaluasi(sesi, sekarang);
+                    if (info.getStatusWaktu() == WaktuTenggatUtil.StatusWaktu.TERLAMBAT) {
+                        jumlahTerlambat++;
+                        pm.terlambat++;
+                    } else if (info.getStatusWaktu() == WaktuTenggatUtil.StatusWaktu.SEGERA) {
+                        jumlahSegera++;
+                        jumlahTerjadwal++;
+                    } else {
+                        jumlahTerjadwal++;
+                    }
+                    if (cocokMatkulTerpilih) {
+                        sesiBelumTampil.add(sesi);
+                    }
+                }
+            }
+
+            double persenKeseluruhan = (totalSesi == 0) ? 0.0 : (jumlahSelesai * 100.0 / totalSesi);
+            Color warnaKeseluruhan = (totalSesi == 0)
+                    ? StudyMateTheme.TEXT_MUTED
+                    : StudyMateTheme.colorForProgress(persenKeseluruhan);
+
+            // Perbarui KPI Cards
+            cardTotalSesi.setMetric(
+                    String.valueOf(totalSesi),
+                    petaMatkul.size() + " mata kuliah • " + StudyMateTheme.formatDurasiJamMenit(totalMenitSelesai + totalMenitSisa)
+            );
+            cardSesiSelesai.setMetric(
+                    String.valueOf(jumlahSelesai),
+                    String.format("%.1f%% tuntas (%s)", persenKeseluruhan, StudyMateTheme.formatDurasiJamMenit(totalMenitSelesai))
+            );
+            cardBelumSelesai.setMetric(
+                    String.valueOf(jumlahTerjadwal),
+                    jumlahSegera > 0
+                            ? jumlahSegera + " segera tiba (< 2 jam)"
+                            : (jumlahTerjadwal == 0 ? "Tidak ada sesi menunggu" : "Countdown realtime aktif")
+            );
+            cardTerlambat.setMetric(
+                    String.valueOf(jumlahTerlambat),
+                    jumlahTerlambat == 0 ? "Semua jadwal terkendali" : "Overtime (+) belum selesai"
+            );
+            cardTerlambat.setAccentColor(jumlahTerlambat == 0 ? StudyMateTheme.SUCCESS : StudyMateTheme.DANGER);
+
+            // Perbarui kartu progres keseluruhan & donut ring
+            ringKeseluruhan.setProgress(persenKeseluruhan, warnaKeseluruhan);
+            lblPersenKeseluruhan.setText(String.format("%.1f%%", persenKeseluruhan));
+            lblPersenKeseluruhan.setForeground(warnaKeseluruhan);
+            lblDetailKeseluruhan.setText(
+                    jumlahSelesai + " dari " + totalSesi + " sesi selesai  |  "
+                    + jumlahTerjadwal + " berjalan  |  " + jumlahTerlambat + " terlambat"
+            );
+            barKeseluruhan.setProgress(persenKeseluruhan, warnaKeseluruhan);
+            badgeSisaDurasi.setText("Sisa Waktu: " + StudyMateTheme.formatDurasiJamMenit(totalMenitSisa));
+            badgeBebanProgres.setText(String.format("Beban Selesai: %.2f / %.2f", bebanSelesai, totalBeban));
+
+            // Perbarui Sorotan Deadline Terdekat
+            perbaruiSorotanDeadlineTerdekat(sesiBelumAll, sekarang);
+
+            // Bangun ulang daftar progres per mata kuliah
+            List<ProgresMatkul> daftarUrutMatkul = renderDaftarMatkul(petaMatkul);
+
+            // Bangun ulang panel Timer Realtime
+            renderPanelTimer(sesiBelumTampil, sesiSelesaiTampil, totalSesi, sekarang);
+
+            // Siapkan teks ringkasan clipboard
+            bangunTeksRingkasanClipboard(totalSesi, jumlahSelesai, jumlahTerjadwal, jumlahTerlambat,
+                    persenKeseluruhan, totalMenitSisa, bebanSelesai, totalBeban, daftarUrutMatkul);
+
+            // Sinkronkan status Swing Timer
+            evaluasiStatusTimer();
+
+            if (semuaDataTerbaru.isEmpty()) {
+                statusBanner.showMessage(
+                        StudyMateTheme.BannerType.WARNING,
+                        "Database belum memiliki data sesi belajar (sinkronisasi pukul " + jamSyncTerakhir + ")."
+                );
+            } else if (totalSesi == 0) {
+                statusBanner.showMessage(
+                        StudyMateTheme.BannerType.INFO,
+                        "Tidak ada sesi yang cocok dengan filter/pencarian saat ini (sinkronisasi pukul " + jamSyncTerakhir + ")."
+                );
+            } else {
+                String infoFilterMatkul = (matkulTerpilih != null) ? " • Filter Matkul: " + matkulTerpilih : "";
+                statusBanner.showMessage(
+                        StudyMateTheme.BannerType.SUCCESS,
+                        "Memantau " + totalSesi + " sesi (" + sesiBelumAll.size() + " aktif, "
+                        + jumlahTerlambat + " overtime)" + infoFilterMatkul + " • Sinkronisasi " + jamSyncTerakhir
+                );
+            }
+
+            revalidate();
+            repaint();
+        } finally {
+            sedangRender = false;
+        }
+    }
+
+    private void perbaruiSorotanDeadlineTerdekat(List<SesiBelajar> sesiBelumAll, LocalDateTime sekarang) {
+        if (sesiBelumAll.isEmpty()) {
+            sesiTerdekatSaatIni = null;
+            lblDeadlineTerdekatJudul.setText("Tenggat Terdekat: Semua sesi pada filter ini sudah tuntas!");
+            lblDeadlineTerdekatJudul.setForeground(StudyMateTheme.SUCCESS_TEXT);
+            lblDeadlineTerdekatInfo.setText("Kerja bagus! Tidak ada tunggakan atau timer aktif yang tersisa.");
+            btnFokusTerdekat.setEnabled(false);
+            return;
         }
 
-        double persenKeseluruhan = (totalSesi == 0) ? 0.0 : (jumlahSelesai * 100.0 / totalSesi);
-        Color warnaKeseluruhan = (totalSesi == 0)
-                ? StudyMateTheme.TEXT_MUTED
-                : StudyMateTheme.colorForProgress(persenKeseluruhan);
+        sesiTerdekatSaatIni = Collections.min(sesiBelumAll, Comparator
+                .comparing(SesiBelajar::getTenggatWaktu)
+                .thenComparingInt(SesiBelajar::getIdSesi));
 
-        // Perbarui KPI Cards
-        cardTotalSesi.setMetric(
-                String.valueOf(totalSesi),
-                petaMatkul.size() + " mata kuliah" + ("SEMUA".equals(filterJenis) ? "" : " • " + StudyMateTheme.formatNamaJenisSesi(filterJenis))
+        WaktuTenggatUtil.InfoWaktu info = WaktuTenggatUtil.evaluasi(sesiTerdekatSaatIni, sekarang);
+        String prefix = info.isOvertime() ? "PALING MENDESAK (OVERTIME): " : "Tenggat Terdekat: ";
+        lblDeadlineTerdekatJudul.setText(prefix + sesiTerdekatSaatIni.getTopik() + " (" + sesiTerdekatSaatIni.getMataKuliah() + ")");
+        lblDeadlineTerdekatJudul.setForeground(info.isOvertime() ? StudyMateTheme.DANGER_TEXT : StudyMateTheme.TEXT_PRIMARY);
+        lblDeadlineTerdekatInfo.setText(
+                "Tenggat " + sesiTerdekatSaatIni.getTenggatWaktu().format(WaktuTenggatUtil.FORMAT_TENGGAT_RINGKAS)
+                + "  •  Timer: " + info.getTeksTimer()
+                + "  •  Durasi: " + sesiTerdekatSaatIni.getDurasiMenit() + " menit"
         );
-        cardSesiSelesai.setMetric(
-                String.valueOf(jumlahSelesai),
-                String.format("%.1f%% dari sesi tampil", persenKeseluruhan)
-        );
-        cardBelumSelesai.setMetric(
-                String.valueOf(jumlahTerjadwal),
-                jumlahTerjadwal == 0 ? "Tidak ada sesi menunggu" : "Countdown realtime aktif"
-        );
-        cardTerlambat.setMetric(
-                String.valueOf(jumlahTerlambat),
-                jumlahTerlambat == 0 ? "Semua jadwal terkendali" : "Overtime (+) belum selesai"
-        );
-        cardTerlambat.setAccentColor(jumlahTerlambat == 0 ? StudyMateTheme.SUCCESS : StudyMateTheme.DANGER);
+        btnFokusTerdekat.setEnabled(true);
+    }
 
-        // Perbarui kartu progres keseluruhan
-        lblPersenKeseluruhan.setText(String.format("%.1f%%", persenKeseluruhan));
-        lblPersenKeseluruhan.setForeground(warnaKeseluruhan);
-        lblDetailKeseluruhan.setText(
-                jumlahSelesai + " dari " + totalSesi + " sesi selesai  |  "
-                + jumlahTerjadwal + " berjalan  |  " + jumlahTerlambat + " terlambat"
-        );
-        barKeseluruhan.setProgress(persenKeseluruhan, warnaKeseluruhan);
-        badgeBebanProgres.setText(String.format("Beban Selesai: %.2f / %.2f", bebanSelesai, totalBeban));
-
-        // Bangun ulang daftar progres per mata kuliah secara dinamis
+    private List<ProgresMatkul> renderDaftarMatkul(Map<String, ProgresMatkul> petaMatkul) {
         panelDaftarMatkul.removeAll();
-        if (petaMatkul.isEmpty()) {
+        List<ProgresMatkul> daftarUrut = new ArrayList<>(petaMatkul.values());
+        if (daftarUrut.isEmpty()) {
             panelDaftarMatkul.add(buatEmptyState(
                     "Belum ada sesi belajar untuk filter ini.",
-                    "Tambahkan sesi melalui Form Sesi Belajar atau ubah filter Jenis Sesi ke Semua."
+                    "Tambahkan sesi melalui Form Sesi Belajar atau ubah filter pencarian."
             ));
         } else {
-            List<ProgresMatkul> daftarUrut = new ArrayList<>(petaMatkul.values());
-            daftarUrut.sort(Comparator
-                    .comparingDouble(ProgresMatkul::getPersenSelesai).reversed()
-                    .thenComparing(Comparator.comparingInt((ProgresMatkul p) -> p.totalSesi).reversed())
-                    .thenComparing(p -> p.namaMatkul));
+            UrutMatkul urut = (UrutMatkul) cmbUrutMatkul.getSelectedItem();
+            if (urut == null) urut = UrutMatkul.PERSEN_TERTINGGI;
+
+            Comparator<ProgresMatkul> cmp;
+            switch (urut) {
+                case PERSEN_TERENDAH:
+                    cmp = Comparator.comparingDouble(ProgresMatkul::getPersenSelesai)
+                            .thenComparing(Comparator.comparingInt((ProgresMatkul p) -> p.terlambat).reversed());
+                    break;
+                case OVERTIME_TERBANYAK:
+                    cmp = Comparator.comparingInt((ProgresMatkul p) -> p.terlambat).reversed()
+                            .thenComparingDouble(ProgresMatkul::getPersenSelesai);
+                    break;
+                case JUMLAH_SESI:
+                    cmp = Comparator.comparingInt((ProgresMatkul p) -> p.totalSesi).reversed()
+                            .thenComparing(Comparator.comparingDouble(ProgresMatkul::getPersenSelesai).reversed());
+                    break;
+                case NAMA_AZ:
+                    cmp = Comparator.comparing(p -> p.namaMatkul.toLowerCase());
+                    break;
+                case PERSEN_TERTINGGI:
+                default:
+                    cmp = Comparator.comparingDouble(ProgresMatkul::getPersenSelesai).reversed()
+                            .thenComparing(Comparator.comparingInt((ProgresMatkul p) -> p.totalSesi).reversed());
+                    break;
+            }
+            daftarUrut.sort(cmp.thenComparing(p -> p.namaMatkul.toLowerCase()));
 
             for (int i = 0; i < daftarUrut.size(); i++) {
                 panelDaftarMatkul.add(buatItemProgresMatkul(daftarUrut.get(i)));
@@ -585,8 +1316,11 @@ public class PanelPantauProgres extends JPanel {
         }
         panelDaftarMatkul.revalidate();
         panelDaftarMatkul.repaint();
+        return daftarUrut;
+    }
 
-        // Bangun ulang panel Timer Realtime (sesi belum selesai dengan countdown/overtime + sesi selesai beku)
+    private void renderPanelTimer(List<SesiBelajar> sesiBelum, List<SesiBelajar> sesiSelesaiList,
+                                  int totalSesi, LocalDateTime sekarang) {
         panelTimerAktif.removeAll();
         kartuAktifBerjalan.clear();
 
@@ -597,21 +1331,38 @@ public class PanelPantauProgres extends JPanel {
                     "Tambahkan sesi belajar dengan tanggal & waktu tenggat untuk melihat timer realtime."
             ));
         } else {
-            // Urutkan sesi belum selesai: overtime terbesar / paling mendesak di atas (tenggat paling awal dulu)
-            sesiBelum.sort(Comparator
-                    .comparing((SesiBelajar s) -> s.isTerlambat(sekarang)).reversed()
-                    .thenComparing(SesiBelajar::getTenggatWaktu)
-                    .thenComparingInt(SesiBelajar::getIdSesi));
+            UrutTimer urut = (UrutTimer) cmbUrutTimer.getSelectedItem();
+            if (urut == null) urut = UrutTimer.PALING_MENDESAK;
 
+            Comparator<SesiBelajar> cmpBelum;
+            switch (urut) {
+                case DURASI_TERBESAR:
+                    cmpBelum = Comparator.comparingInt(SesiBelajar::getDurasiMenit).reversed()
+                            .thenComparing(SesiBelajar::getTenggatWaktu);
+                    break;
+                case TOPIK_AZ:
+                    cmpBelum = Comparator.comparing((SesiBelajar s) -> s.getTopik().toLowerCase())
+                            .thenComparing(SesiBelajar::getTenggatWaktu);
+                    break;
+                case PALING_MENDESAK:
+                default:
+                    cmpBelum = Comparator.comparing((SesiBelajar s) -> s.isTerlambat(sekarang)).reversed()
+                            .thenComparing(SesiBelajar::getTenggatWaktu)
+                            .thenComparingInt(SesiBelajar::getIdSesi);
+                    break;
+            }
+            sesiBelum.sort(cmpBelum);
+
+            String infoMatkul = (matkulTerpilih != null) ? " [" + matkulTerpilih + "]" : "";
             lblSubTimer.setText(
-                    sesiBelum.size() + " sesi berjalan (update/detik)  •  "
+                    sesiBelum.size() + " sesi berjalan" + infoMatkul + "  •  "
                     + sesiSelesaiList.size() + " sesi selesai (timer dihentikan)"
             );
 
             if (sesiBelum.isEmpty()) {
                 panelTimerAktif.add(buatEmptyState(
-                        "Semua sesi pada filter ini sudah selesai!",
-                        "Timer realtime otomatis dihentikan karena tidak ada sesi yang masih berjalan."
+                        "Tidak ada sesi berjalan yang cocok!",
+                        "Semua sesi pada filter ini sudah selesai atau tidak ada yang masih berjalan."
                 ));
             } else {
                 for (int i = 0; i < sesiBelum.size(); i++) {
@@ -624,11 +1375,8 @@ public class PanelPantauProgres extends JPanel {
                 }
             }
 
-            // Sesi yang sudah SELESAI ditampilkan terpisah dalam keadaan timer dihentikan/beku
             if (chkTampilkanSelesai.isSelected() && !sesiSelesaiList.isEmpty()) {
-                if (!sesiBelum.isEmpty() || totalSesi > 0) {
-                    panelTimerAktif.add(Box.createVerticalStrut(14));
-                }
+                panelTimerAktif.add(Box.createVerticalStrut(14));
                 JLabel lblDividerSelesai = new JLabel("Sesi Selesai — Timer Dihentikan (" + sesiSelesaiList.size() + ")");
                 lblDividerSelesai.setFont(StudyMateTheme.FONT_LABEL);
                 lblDividerSelesai.setForeground(StudyMateTheme.SUCCESS_TEXT);
@@ -642,7 +1390,6 @@ public class PanelPantauProgres extends JPanel {
 
                 for (int i = 0; i < sesiSelesaiList.size(); i++) {
                     KartuTimerSesi kartuSelesai = new KartuTimerSesi(sesiSelesaiList.get(i), sekarang);
-                    // Tidak dimasukkan ke kartuAktifBerjalan agar timer benar-benar beku/tidak di-tick
                     panelTimerAktif.add(kartuSelesai);
                     if (i < sesiSelesaiList.size() - 1) {
                         panelTimerAktif.add(Box.createVerticalStrut(8));
@@ -652,42 +1399,17 @@ public class PanelPantauProgres extends JPanel {
         }
         panelTimerAktif.revalidate();
         panelTimerAktif.repaint();
-
-        // Sinkronkan status Swing Timer (jalan jika halaman aktif & ada item belum selesai, berhenti jika tidak)
-        evaluasiStatusTimer();
-
-        if (semuaDataTerbaru.isEmpty()) {
-            statusBanner.showMessage(
-                    StudyMateTheme.BannerType.WARNING,
-                    "Database belum memiliki data sesi belajar (sinkronisasi pukul " + jamSyncTerakhir + ")."
-            );
-        } else if (totalSesi == 0) {
-            statusBanner.showMessage(
-                    StudyMateTheme.BannerType.INFO,
-                    "Tidak ada sesi untuk jenis " + StudyMateTheme.formatNamaJenisSesi(filterJenis)
-                    + " (sinkronisasi pukul " + jamSyncTerakhir + ")."
-            );
-        } else {
-            statusBanner.showMessage(
-                    StudyMateTheme.BannerType.SUCCESS,
-                    "Memantau " + totalSesi + " sesi (" + sesiBelum.size() + " timer aktif, "
-                    + jumlahTerlambat + " overtime) • Sinkronisasi " + jamSyncTerakhir
-            );
-        }
-
-        revalidate();
-        repaint();
     }
 
-    // Membangun strip tombol rekap interaktif untuk seluruh JenisSesi (TEORI, PRAKTIKUM, REVIEW_UJIAN, TUGAS, QUIZ)
+    // Membangun strip tombol rekap interaktif untuk seluruh JenisSesi
     private void bangunStripRekapJenis(Map<JenisSesi, int[]> rekapJenis, String filterAktif) {
         panelRekapJenis.removeAll();
 
         StudyMateTheme.ModernButton chipSemua = new StudyMateTheme.ModernButton(
                 "Semua (" + semuaDataTerbaru.size() + ")", StudyMateTheme.ButtonVariant.CHIP
         );
-        chipSemua.setSelectedChip("SEMUA".equalsIgnoreCase(filterAktif));
-        chipSemua.addActionListener(e -> cmbFilterJenis.setSelectedItem("SEMUA"));
+        chipSemua.setSelectedChip(FILTER_SEMUA.equalsIgnoreCase(filterAktif));
+        chipSemua.addActionListener(e -> cmbFilterJenis.setSelectedItem(FILTER_SEMUA));
         panelRekapJenis.add(chipSemua);
 
         for (JenisSesi js : JenisSesi.values()) {
@@ -705,7 +1427,7 @@ public class PanelPantauProgres extends JPanel {
             chip.setSelectedChip(aktif);
             chip.addActionListener(e -> {
                 if (js.getKode().equalsIgnoreCase((String) cmbFilterJenis.getSelectedItem())) {
-                    cmbFilterJenis.setSelectedItem("SEMUA");
+                    cmbFilterJenis.setSelectedItem(FILTER_SEMUA);
                 } else {
                     cmbFilterJenis.setSelectedItem(js.getKode());
                 }
@@ -716,15 +1438,44 @@ public class PanelPantauProgres extends JPanel {
         panelRekapJenis.repaint();
     }
 
-    // Membangun satu kartu baris progres mata kuliah
+    // Membangun satu kartu baris progres mata kuliah yang bisa diklik untuk menyaring timer
     private JPanel buatItemProgresMatkul(ProgresMatkul pm) {
-        StudyMateTheme.RoundedPanel rowCard = new StudyMateTheme.RoundedPanel(
-                10, StudyMateTheme.BG_SUBTLE, StudyMateTheme.BORDER_SOFT
-        );
+        boolean terpilih = pm.namaMatkul.equalsIgnoreCase(matkulTerpilih);
+        Color bgAwal = terpilih ? StudyMateTheme.PRIMARY_SOFT : StudyMateTheme.BG_SUBTLE;
+        Color borderAwal = terpilih ? StudyMateTheme.PRIMARY : StudyMateTheme.BORDER_SOFT;
+
+        StudyMateTheme.RoundedPanel rowCard = new StudyMateTheme.RoundedPanel(10, bgAwal, borderAwal);
         rowCard.setLayout(new BoxLayout(rowCard, BoxLayout.Y_AXIS));
         rowCard.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
         rowCard.setAlignmentX(LEFT_ALIGNMENT);
-        rowCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, 96));
+        rowCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, 102));
+        rowCard.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+        rowCard.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                if (!terpilih) {
+                    rowCard.setBorderColor(StudyMateTheme.BORDER_HOVER);
+                }
+            }
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                if (!terpilih) {
+                    rowCard.setBorderColor(StudyMateTheme.BORDER_SOFT);
+                }
+            }
+
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (pm.namaMatkul.equalsIgnoreCase(matkulTerpilih)) {
+                    matkulTerpilih = null;
+                } else {
+                    matkulTerpilih = pm.namaMatkul;
+                }
+                renderUlangTampilan();
+            }
+        });
 
         double persen = pm.getPersenSelesai();
         Color barColor = StudyMateTheme.colorForProgress(persen);
@@ -733,9 +1484,9 @@ public class PanelPantauProgres extends JPanel {
         topRow.setOpaque(false);
         topRow.setAlignmentX(LEFT_ALIGNMENT);
 
-        JLabel lblNama = new JLabel(pm.namaMatkul);
+        JLabel lblNama = new JLabel(pm.namaMatkul + (terpilih ? "  (Terpilih)" : ""));
         lblNama.setFont(StudyMateTheme.FONT_BODY_BOLD);
-        lblNama.setForeground(StudyMateTheme.TEXT_PRIMARY);
+        lblNama.setForeground(terpilih ? StudyMateTheme.PRIMARY : StudyMateTheme.TEXT_PRIMARY);
 
         JPanel badges = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         badges.setOpaque(false);
@@ -765,13 +1516,14 @@ public class PanelPantauProgres extends JPanel {
         bar.setAlignmentX(LEFT_ALIGNMENT);
 
         String infoBawah = "Durasi: " + StudyMateTheme.formatDurasiJamMenit(pm.totalDurasi)
+                + " (Sisa " + StudyMateTheme.formatDurasiJamMenit(pm.sisaDurasi) + ")"
                 + "  |  Beban: " + String.format("%.2f", pm.totalBeban);
         if (!pm.daftarTopikBelum.isEmpty()) {
             String topikBerikutnya = pm.daftarTopikBelum.get(0);
-            if (topikBerikutnya.length() > 34) {
-                topikBerikutnya = topikBerikutnya.substring(0, 31) + "...";
+            if (topikBerikutnya.length() > 30) {
+                topikBerikutnya = topikBerikutnya.substring(0, 27) + "...";
             }
-            infoBawah += "  |  Sisa: " + topikBerikutnya;
+            infoBawah += "  |  Berikutnya: " + topikBerikutnya;
         } else {
             infoBawah += "  |  Semua topik tuntas";
         }
@@ -788,14 +1540,20 @@ public class PanelPantauProgres extends JPanel {
         return rowCard;
     }
 
-    // Menandai satu sesi menjadi SELESAI langsung dari kartu timer dan menghentikan timernya
-    private void tandaiSesiSelesaiCepat(SesiBelajar sesi, StudyMateTheme.ModernButton tombol) {
-        if (jadwalDAO == null || sesi == null || sesi.isSelesai()) {
+    // Mengubah status sesi (SELESAI <-> BELUM) secara cepat melalui SimpanSesiRunnable
+    private void ubahStatusSesiCepat(SesiBelajar sesi, boolean jadiSelesai, StudyMateTheme.ModernButton tombol) {
+        if (jadwalDAO == null || sesi == null) {
             return;
         }
-        tombol.setEnabled(false);
-        tombol.setText("Menyimpan...");
-        sesi.tandaiSelesai();
+        if (tombol != null) {
+            tombol.setEnabled(false);
+            tombol.setText("Menyimpan...");
+        }
+        if (jadiSelesai) {
+            sesi.tandaiSelesai();
+        } else {
+            sesi.tandaiBelumSelesai();
+        }
 
         SimpanSesiRunnable task = new SimpanSesiRunnable(
                 jadwalDAO,
@@ -806,25 +1564,155 @@ public class PanelPantauProgres extends JPanel {
                     renderUlangTampilan();
                     statusBanner.showMessage(
                             StudyMateTheme.BannerType.SUCCESS,
-                            "Sesi \"" + sesi.getTopik() + "\" ditandai SELESAI dan timernya telah dihentikan."
+                            jadiSelesai
+                                    ? "Sesi \"" + sesi.getTopik() + "\" ditandai SELESAI dan timernya telah dihentikan."
+                                    : "Sesi \"" + sesi.getTopik() + "\" dibuka kembali dan timer realtime dilanjutkan."
                     );
                     if (onStatusBerubah != null) {
                         onStatusBerubah.run();
                     }
                 }),
                 pesanError -> SwingUtilities.invokeLater(() -> {
-                    sesi.tandaiBelumSelesai();
-                    tombol.setEnabled(true);
-                    tombol.setText("Tandai Selesai");
+                    if (jadiSelesai) {
+                        sesi.tandaiBelumSelesai();
+                    } else {
+                        sesi.tandaiSelesai();
+                    }
+                    if (tombol != null) {
+                        tombol.setEnabled(true);
+                        tombol.setText(jadiSelesai ? "Tandai Selesai" : "Buka Lagi");
+                    }
                     tampilkanError(pesanError);
                 })
         );
         new Thread(task).start();
     }
 
-    // Kartu sesi individual yang menampilkan timer countdown / overtime '+' secara realtime
+    private void tampilkanDetailSesi(SesiBelajar sesi) {
+        if (sesi == null) return;
+        WaktuTenggatUtil.InfoWaktu info = WaktuTenggatUtil.evaluasi(sesi, LocalDateTime.now());
+        String catatan = (sesi.getCatatanKhusus() == null || sesi.getCatatanKhusus().isEmpty())
+                ? "-"
+                : sesi.getCatatanKhusus();
+
+        String pesan = "Mata Kuliah   : " + sesi.getMataKuliah() + "\n"
+                + "Topik         : " + sesi.getTopik() + "\n"
+                + "Jenis Sesi    : " + sesi.getJenisSesiEnum().getLabelTampil() + "\n"
+                + "Tenggat       : " + sesi.getTenggatWaktu().format(WaktuTenggatUtil.FORMAT_TENGGAT_RINGKAS) + "\n"
+                + "Durasi        : " + StudyMateTheme.formatDurasiJamMenit(sesi.getDurasiMenit()) + "\n"
+                + "Beban Belajar : " + String.format("%.2f", sesi.hitungBebanBelajar()) + "\n"
+                + "Status        : " + sesi.getRingkasanStatus() + " (" + info.getTeksTimer() + ")\n"
+                + "Detail Khusus : " + sesi.getLabelDetailKhusus() + "\n"
+                + "Catatan       : " + catatan;
+
+        JOptionPane.showMessageDialog(
+                this,
+                pesan,
+                "Detail Sesi Belajar",
+                JOptionPane.INFORMATION_MESSAGE
+        );
+    }
+
+    private void bangunTeksRingkasanClipboard(int totalSesi, int selesai, int berjalan, int terlambat,
+                                              double persen, int sisaMenit, double bebanSelesai, double totalBeban,
+                                              List<ProgresMatkul> daftarMatkul) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("=== RINGKASAN PANTAU PROGRES STUDYMATE ===\n");
+        sb.append("Sinkronisasi : ").append(jamSyncTerakhir).append("\n");
+        sb.append(String.format("Progres      : %.1f%% (%d / %d sesi selesai)\n", persen, selesai, totalSesi));
+        sb.append("Berjalan     : ").append(berjalan).append(" sesi | Terlambat: ").append(terlambat).append(" sesi\n");
+        sb.append("Sisa Waktu   : ").append(StudyMateTheme.formatDurasiJamMenit(sisaMenit)).append("\n");
+        sb.append(String.format("Beban Belajar: %.2f / %.2f\n\n", bebanSelesai, totalBeban));
+
+        if (!daftarMatkul.isEmpty()) {
+            sb.append("--- Progres per Mata Kuliah ---\n");
+            for (ProgresMatkul pm : daftarMatkul) {
+                sb.append(String.format("- %s: %.0f%% (%d/%d sesi", pm.namaMatkul, pm.getPersenSelesai(), pm.selesai, pm.totalSesi));
+                if (pm.terlambat > 0) {
+                    sb.append(", ").append(pm.terlambat).append(" overtime");
+                }
+                sb.append(")\n");
+            }
+        }
+        this.ringkasanClipboardTerakhir = sb.toString();
+    }
+
+    private void salinRingkasanKeClipboard() {
+        if (ringkasanClipboardTerakhir == null || ringkasanClipboardTerakhir.isEmpty()) {
+            statusBanner.showMessage(StudyMateTheme.BannerType.WARNING, "Belum ada data progres untuk disalin.");
+            return;
+        }
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                new StringSelection(ringkasanClipboardTerakhir), null
+        );
+        statusBanner.showMessage(StudyMateTheme.BannerType.SUCCESS, "Ringkasan progres berhasil disalin ke clipboard.");
+    }
+
+    // Komponen visual Donut / Circular Progress Ring kustom dengan anti-aliasing
+    private static class CircularProgressRing extends JComponent {
+        private double persen;
+        private Color arcColor;
+
+        CircularProgressRing(double persen, Color arcColor) {
+            this.persen = persen;
+            this.arcColor = arcColor;
+            setOpaque(false);
+        }
+
+        void setProgress(double persen, Color arcColor) {
+            this.persen = Math.max(0.0, Math.min(100.0, persen));
+            this.arcColor = arcColor != null ? arcColor : StudyMateTheme.PRIMARY;
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            int size = Math.min(getWidth(), getHeight());
+            int strokeWidth = 10;
+            int pad = strokeWidth / 2 + 4;
+            int diameter = Math.max(20, size - pad * 2);
+            int x = (getWidth() - diameter) / 2;
+            int y = (getHeight() - diameter) / 2;
+
+            // Track lingkaran latar
+            g2.setStroke(new BasicStroke(strokeWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.setColor(StudyMateTheme.BORDER_SOFT);
+            g2.drawOval(x, y, diameter, diameter);
+
+            // Arc progres
+            if (persen > 0) {
+                g2.setColor(arcColor);
+                int angle = (int) Math.round(-(persen / 100.0) * 360.0);
+                g2.drawArc(x, y, diameter, diameter, 90, angle);
+            }
+
+            // Teks persentase di tengah
+            String teksPersen = String.format("%.0f%%", persen);
+            g2.setFont(StudyMateTheme.FONT_SECTION_TITLE);
+            g2.setColor(StudyMateTheme.TEXT_PRIMARY);
+            FontMetrics fm = g2.getFontMetrics();
+            int tx = (getWidth() - fm.stringWidth(teksPersen)) / 2;
+            int ty = (getHeight() / 2) + (fm.getAscent() / 2) - 4;
+            g2.drawString(teksPersen, tx, ty);
+
+            g2.setFont(StudyMateTheme.FONT_BADGE);
+            g2.setColor(StudyMateTheme.TEXT_MUTED);
+            String sub = "TUNTAS";
+            FontMetrics fmSub = g2.getFontMetrics();
+            g2.drawString(sub, (getWidth() - fmSub.stringWidth(sub)) / 2, ty + 14);
+
+            g2.dispose();
+        }
+    }
+
+    // Kartu sesi individual yang menampilkan timer countdown / overtime '+' secara realtime + tombol aksi cepat
     private class KartuTimerSesi extends StudyMateTheme.RoundedPanel {
         private final SesiBelajar sesi;
+        private final JPanel accentBar;
         private final StudyMateTheme.PillBadge badgeStatusWaktu;
         private final JLabel lblTimer;
         private final JLabel lblKetTimer;
@@ -836,10 +1724,20 @@ public class PanelPantauProgres extends JPanel {
             this.sesi = sesi;
             this.terakhirOvertime = sesi.isTerlambat(waktuAwal);
 
-            setLayout(new BorderLayout(0, 8));
-            setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
+            setLayout(new BorderLayout(12, 0));
+            setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 14));
             setAlignmentX(LEFT_ALIGNMENT);
-            setMaximumSize(new Dimension(Integer.MAX_VALUE, 124));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, 130));
+
+            // Garis aksen warna vertikal di sisi kiri kartu
+            accentBar = new JPanel();
+            accentBar.setPreferredSize(new Dimension(4, 90));
+            accentBar.setOpaque(true);
+            accentBar.setBackground(StudyMateTheme.PRIMARY);
+            add(accentBar, BorderLayout.WEST);
+
+            JPanel mainBody = new JPanel(new BorderLayout(0, 7));
+            mainBody.setOpaque(false);
 
             // Baris atas: Topik + badge Jenis Sesi + badge Status Waktu
             JPanel topRow = new JPanel(new BorderLayout(8, 0));
@@ -867,16 +1765,17 @@ public class PanelPantauProgres extends JPanel {
             topRow.add(lblTopik, BorderLayout.CENTER);
             topRow.add(badgeKanan, BorderLayout.EAST);
 
-            // Baris tengah: Mata Kuliah, Tenggat Tanggal+Jam, Durasi
+            // Baris tengah: Mata Kuliah, Tenggat Tanggal+Jam, Durasi, Beban
             lblMeta = new JLabel(
                     sesi.getMataKuliah() + "  •  Tenggat: "
                     + sesi.getTenggatWaktu().format(WaktuTenggatUtil.FORMAT_TENGGAT_RINGKAS)
                     + "  •  " + sesi.getDurasiMenit() + " mnt"
+                    + "  •  Beban " + String.format("%.2f", sesi.hitungBebanBelajar())
             );
             lblMeta.setFont(StudyMateTheme.FONT_CAPTION);
             lblMeta.setForeground(StudyMateTheme.TEXT_SECONDARY);
 
-            // Baris bawah: Kotak Timer Realtime (kiri) + Tombol Tandai Selesai cepat (kanan)
+            // Baris bawah: Timer Realtime (kiri) + Tombol Detail & Tandai Selesai / Buka Lagi (kanan)
             JPanel bottomRow = new JPanel(new BorderLayout(10, 0));
             bottomRow.setOpaque(false);
 
@@ -894,21 +1793,45 @@ public class PanelPantauProgres extends JPanel {
             timerBlock.add(lblTimer);
             timerBlock.add(lblKetTimer);
 
-            bottomRow.add(timerBlock, BorderLayout.CENTER);
+            JPanel actionBlock = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+            actionBlock.setOpaque(false);
 
-            if (!sesi.isSelesai() && jadwalDAO != null) {
-                StudyMateTheme.ModernButton btnSelesai = new StudyMateTheme.ModernButton(
-                        "Tandai Selesai", StudyMateTheme.ButtonVariant.SUCCESS
-                );
-                btnSelesai.setFont(StudyMateTheme.FONT_BADGE);
-                btnSelesai.setMargin(new Insets(5, 11, 5, 11));
-                btnSelesai.addActionListener(e -> tandaiSesiSelesaiCepat(sesi, btnSelesai));
-                bottomRow.add(btnSelesai, BorderLayout.EAST);
+            StudyMateTheme.ModernButton btnDetail = new StudyMateTheme.ModernButton(
+                    "Detail", StudyMateTheme.ButtonVariant.SECONDARY
+            );
+            btnDetail.setFont(StudyMateTheme.FONT_BADGE);
+            btnDetail.setMargin(new Insets(5, 10, 5, 10));
+            btnDetail.addActionListener(e -> tampilkanDetailSesi(sesi));
+            actionBlock.add(btnDetail);
+
+            if (jadwalDAO != null) {
+                if (!sesi.isSelesai()) {
+                    StudyMateTheme.ModernButton btnSelesai = new StudyMateTheme.ModernButton(
+                            "Tandai Selesai", StudyMateTheme.ButtonVariant.SUCCESS
+                    );
+                    btnSelesai.setFont(StudyMateTheme.FONT_BADGE);
+                    btnSelesai.setMargin(new Insets(5, 11, 5, 11));
+                    btnSelesai.addActionListener(e -> ubahStatusSesiCepat(sesi, true, btnSelesai));
+                    actionBlock.add(btnSelesai);
+                } else {
+                    StudyMateTheme.ModernButton btnBukaLagi = new StudyMateTheme.ModernButton(
+                            "Buka Lagi", StudyMateTheme.ButtonVariant.CHIP
+                    );
+                    btnBukaLagi.setFont(StudyMateTheme.FONT_BADGE);
+                    btnBukaLagi.setMargin(new Insets(5, 10, 5, 10));
+                    btnBukaLagi.addActionListener(e -> ubahStatusSesiCepat(sesi, false, btnBukaLagi));
+                    actionBlock.add(btnBukaLagi);
+                }
             }
 
-            add(topRow, BorderLayout.NORTH);
-            add(lblMeta, BorderLayout.CENTER);
-            add(bottomRow, BorderLayout.SOUTH);
+            bottomRow.add(timerBlock, BorderLayout.CENTER);
+            bottomRow.add(actionBlock, BorderLayout.EAST);
+
+            mainBody.add(topRow, BorderLayout.NORTH);
+            mainBody.add(lblMeta, BorderLayout.CENTER);
+            mainBody.add(bottomRow, BorderLayout.SOUTH);
+
+            add(mainBody, BorderLayout.CENTER);
 
             // Terapkan tampilan waktu awal secara langsung
             terapkanInfoWaktu(WaktuTenggatUtil.evaluasi(sesi, waktuAwal));
@@ -932,6 +1855,7 @@ public class PanelPantauProgres extends JPanel {
                 case SELESAI:
                     setBackground(StudyMateTheme.SUCCESS_SOFT);
                     setBorderColor(new Color(167, 243, 208));
+                    accentBar.setBackground(StudyMateTheme.SUCCESS);
                     badgeStatusWaktu.setText("SELESAI");
                     badgeStatusWaktu.setBadgeColors(StudyMateTheme.SUCCESS, Color.WHITE);
                     lblTimer.setFont(StudyMateTheme.FONT_TIMER_SMALL);
@@ -945,6 +1869,7 @@ public class PanelPantauProgres extends JPanel {
                 case TERLAMBAT:
                     setBackground(StudyMateTheme.DANGER_SOFT);
                     setBorderColor(new Color(252, 165, 165));
+                    accentBar.setBackground(StudyMateTheme.DANGER);
                     badgeStatusWaktu.setText("TERLAMBAT");
                     badgeStatusWaktu.setBadgeColors(StudyMateTheme.DANGER, Color.WHITE);
                     lblTimer.setFont(StudyMateTheme.FONT_TIMER);
@@ -958,12 +1883,13 @@ public class PanelPantauProgres extends JPanel {
                 case SEGERA:
                     setBackground(StudyMateTheme.WARNING_SOFT);
                     setBorderColor(new Color(252, 211, 77));
+                    accentBar.setBackground(StudyMateTheme.WARNING);
                     badgeStatusWaktu.setText("SEGERA");
                     badgeStatusWaktu.setBadgeColors(StudyMateTheme.WARNING, Color.WHITE);
                     lblTimer.setFont(StudyMateTheme.FONT_TIMER);
                     lblTimer.setText(info.getTeksTimer());
                     lblTimer.setForeground(StudyMateTheme.WARNING_TEXT);
-                    lblKetTimer.setText("Sisa waktu (mendekati tenggat)");
+                    lblKetTimer.setText("Sisa waktu (< 2 jam)");
                     lblKetTimer.setForeground(StudyMateTheme.WARNING_TEXT);
                     lblMeta.setForeground(StudyMateTheme.TEXT_SECONDARY);
                     break;
@@ -972,6 +1898,7 @@ public class PanelPantauProgres extends JPanel {
                 default:
                     setBackground(StudyMateTheme.BG_SUBTLE);
                     setBorderColor(StudyMateTheme.BORDER_SOFT);
+                    accentBar.setBackground(StudyMateTheme.PRIMARY);
                     badgeStatusWaktu.setText("BERJALAN");
                     badgeStatusWaktu.setBadgeColors(StudyMateTheme.INFO_SOFT, StudyMateTheme.INFO_TEXT);
                     lblTimer.setFont(StudyMateTheme.FONT_TIMER);
