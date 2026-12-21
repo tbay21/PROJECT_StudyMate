@@ -1,0 +1,581 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/27.0.9 Chrome/134.0.6998.205 Electron/35.4.0 Safari/537.36" version="27.0.9" pages="3">
+  <diagram name="CLASS D" id="classd">
+    <mxGraphModel dx="1657" dy="2200" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2200" pageHeight="1600" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- LAYER 1: Entry Point, Frame, Threading -->
+        <mxCell id="k1" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;MainApp&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ main(args: String[]): void&lt;/u&gt;&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="620" y="-120" width="200" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="k2" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;JFrame&lt;/b&gt;&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="380" y="67" width="120" height="47" as="geometry" />
+        </mxCell>
+        <mxCell id="k3" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;MainFrame&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- jadwalDAO: JadwalDAO&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- cardLayout: CardLayout&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- panelHalaman: JPanel&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- halamanAktif: String&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ tampilkanHalaman(nama: String): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ muatJadwal(jenis: String, status: String, kw: String): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ muatDataPantauProgres(): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ muatDataPantauLamaBelajar(): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ dispose(): void&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="560" y="0" width="320" height="192" as="geometry" />
+        </mxCell>
+        <mxCell id="k4" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;Thread&lt;/b&gt;&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1030" y="-120" width="130" height="47" as="geometry" />
+        </mxCell>
+        <mxCell id="k5" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;i&gt;&amp;lt;&amp;lt;interface&amp;gt;&amp;gt;&lt;/i&gt;&lt;br&gt;&lt;b&gt;Runnable&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ run(): void&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1390" y="-128" width="160" height="77" as="geometry" />
+        </mxCell>
+        <mxCell id="k6" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;MuatJadwalThread&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- jadwalDAO: JadwalDAO&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- filterJenis: String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- filterStatus: String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- keyword: String&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ run(): void&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="970" y="20" width="250" height="132" as="geometry" />
+        </mxCell>
+        <mxCell id="k7" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;SimpanSesiRunnable&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- jadwalDAO: JadwalDAO&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- modeAksi: String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- sesiTarget: SesiBelajar&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- idTarget: int&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- statusBaru: String&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ run(): void&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1320" y="15" width="290" height="147" as="geometry" />
+        </mxCell>
+
+        <!-- LAYER 2: UI Panels, JPanel, Theme, DAO, DB, Util -->
+        <mxCell id="k8" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;StudyMateTheme&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ PRIMARY: Color&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ SUCCESS: Color&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ WARNING: Color&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ DANGER: Color&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ FONT_BODY: Font&lt;/u&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ applyGlobalLookAndFeel(): void&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ formatDurasiJamMenit(menit: int): String&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ styleTable(table: JTable): void&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ styleComboBox(combo: JComboBox): void&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ colorForJenisSesi(jenis: String): Color&lt;/u&gt;&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="20" y="330" width="260" height="222" as="geometry" />
+        </mxCell>
+        <mxCell id="k9" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;PanelFormSesi&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- jadwalDAO: JadwalDAO&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- idSesiSedangDiedit: int&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- cmbJenisSesi: JComboBox&amp;lt;String&amp;gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- cmbStatus: JComboBox&amp;lt;String&amp;gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ muatDataUntukEdit(sesi: SesiBelajar): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ resetForm(): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ tampilkanStatus(type: String, pesan: String): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- prosesSimpan(mode: String): void&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="330" y="280" width="280" height="172" as="geometry" />
+        </mxCell>
+        <mxCell id="k10" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;JPanel&lt;/b&gt;&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="670" y="420" width="120" height="47" as="geometry" />
+        </mxCell>
+        <mxCell id="k11" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;PanelPantauProgres&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- jadwalDAO: JadwalDAO&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- semuaDataTerbaru: List&amp;lt;SesiBelajar&amp;gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- timerRealtime: Timer&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- halamanAktif: boolean&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ setHalamanAktif(aktif: boolean): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ tampilkanDataProgres(daftar: List&amp;lt;SesiBelajar&amp;gt;): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ bersihkanSumberDaya(): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- onTickRealtime(): void&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="850" y="280" width="320" height="172" as="geometry" />
+        </mxCell>
+        <mxCell id="k12" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;PanelJadwal&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- jadwalDAO: JadwalDAO&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- dataSaatIni: List&amp;lt;SesiBelajar&amp;gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- tableJadwal: JTable&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ mintaMuatData(): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ tampilkanDaftarSesi(daftar: List&amp;lt;SesiBelajar&amp;gt;): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- prosesUbahStatus(): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- prosesEdit(): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- prosesHapus(): void&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="330" y="510" width="280" height="172" as="geometry" />
+        </mxCell>
+        <mxCell id="k13" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;PanelPantauLamaBelajar&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- semuaDataTerbaru: List&amp;lt;SesiBelajar&amp;gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- cakupanAktif: String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- urutAktif: String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- tableDurasiMatkul: JTable&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ setAksiSegarkan(aksi: Runnable): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ tampilkanDataDurasi(daftar: List&amp;lt;SesiBelajar&amp;gt;): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- salinRingkasan(): void&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="850" y="510" width="320" height="167" as="geometry" />
+        </mxCell>
+        <mxCell id="k14" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;JadwalDAO&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;- skemaSudahDiperiksa: boolean&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;- kolomWaktuTenggatAda: boolean&lt;/u&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ ambilSemuaSesi(j: String, s: String, kw: String): List&amp;lt;SesiBelajar&amp;gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ tambahSesi(sesi: SesiBelajar): boolean&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ updateSesi(sesi: SesiBelajar): boolean&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ updateStatusSesi(id: int, statusBaru: String): boolean&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ hapusSesi(id: int): boolean&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- pastikanSkemaKompatibel(conn: Connection): void&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1280" y="280" width="370" height="172" as="geometry" />
+        </mxCell>
+        <mxCell id="k15" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;KoneksiDB&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;- URL: String&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;- USER: String&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;- PASSWORD: String&lt;/u&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ getConnection(): Connection&lt;/u&gt;&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1740" y="310" width="250" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="k16" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;WaktuTenggatUtil&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ FORMAT_JAM_MENIT: DateTimeFormatter&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ FORMAT_SQL_TIME: DateTimeFormatter&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ AMBANG_SEGERA_DETIK: long&lt;/u&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ evaluasi(sesi: SesiBelajar, now: LocalDateTime): InfoWaktu&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ formatDurasiDetik(totalDetik: long): String&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ parseWaktuTenggatStrict(raw: String): LocalTime&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ parseWaktuTenggatAman(raw: String): LocalTime&lt;/u&gt;&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1280" y="520" width="370" height="157" as="geometry" />
+        </mxCell>
+
+        <!-- LAYER 3: Domain Model (JenisSesi, SesiBelajar, DapatDipantau) -->
+        <mxCell id="k17" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;JenisSesi&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ TEORI: JenisSesi&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ PRAKTIKUM: JenisSesi&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ REVIEW_UJIAN: JenisSesi&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ TUGAS: JenisSesi&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ QUIZ: JenisSesi&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- kode: String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- bobot: double&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ values(): JenisSesi[]&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ fromDatabase(nilai: String): JenisSesi&lt;/u&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;u&gt;+ buatObjekSesi(...): SesiBelajar&lt;/u&gt;&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="120" y="830" width="290" height="212" as="geometry" />
+        </mxCell>
+        <mxCell id="k18" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;i&gt;&amp;lt;&amp;lt;abstract&amp;gt;&amp;gt;&lt;/i&gt;&lt;br&gt;&lt;b&gt;&lt;i&gt;SesiBelajar&lt;/i&gt;&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- idSesi: int&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- mataKuliah: String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- topik: String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- tanggalJadwal: LocalDate&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- waktuTenggat: LocalTime&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- durasiMenit: int&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- catatanKhusus: String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;- status: String&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ getTenggatWaktu(): LocalDateTime&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ isTerlambat(): boolean&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ tandaiSelesai(): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ tandaiBelumSelesai(): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ isSelesai(): boolean&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ getRingkasanStatus(): String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;i&gt;+ getJenisSesi(): String&lt;/i&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;i&gt;+ hitungBebanBelajar(): double&lt;/i&gt;&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;&lt;i&gt;+ getLabelDetailKhusus(): String&lt;/i&gt;&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="560" y="790" width="330" height="315" as="geometry" />
+        </mxCell>
+        <mxCell id="k19" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;i&gt;&amp;lt;&amp;lt;interface&amp;gt;&amp;gt;&lt;/i&gt;&lt;br&gt;&lt;b&gt;DapatDipantau&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ tandaiSelesai(): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ tandaiBelumSelesai(): void&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ isSelesai(): boolean&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ getRingkasanStatus(): String&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1040" y="880" width="260" height="122" as="geometry" />
+        </mxCell>
+
+        <!-- LAYER 4: Concrete Polymorphic Subclasses -->
+        <mxCell id="k20" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;SesiTeori&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ getJenisSesi(): String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ hitungBebanBelajar(): double&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ getLabelDetailKhusus(): String&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="40" y="1210" width="250" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="k21" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;SesiPraktikum&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ getJenisSesi(): String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ hitungBebanBelajar(): double&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ getLabelDetailKhusus(): String&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="330" y="1210" width="250" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="k22" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;SesiReviewUjian&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ getJenisSesi(): String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ hitungBebanBelajar(): double&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ getLabelDetailKhusus(): String&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="620" y="1210" width="250" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="k23" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;SesiTugas&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ getJenisSesi(): String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ hitungBebanBelajar(): double&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ getLabelDetailKhusus(): String&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="910" y="1210" width="250" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="k24" value="&lt;p style=&quot;margin:0px;margin-top:4px;text-align:center;&quot;&gt;&lt;b&gt;SesiQuiz&lt;/b&gt;&lt;/p&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;hr size=&quot;1&quot; style=&quot;border-style:solid;&quot;&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ getJenisSesi(): String&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ hitungBebanBelajar(): double&lt;/p&gt;&lt;p style=&quot;margin:0px;margin-left:6px;&quot;&gt;+ getLabelDetailKhusus(): String&lt;/p&gt;" style="verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1200" y="1210" width="250" height="92" as="geometry" />
+        </mxCell>
+
+        <!-- EDGES: Layer 1 -->
+        <mxCell id="e1" value="«create»" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=open;endSize=10;dashed=1;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=0;" parent="1" source="k1" target="k3" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=block;endSize=14;endFill=0;exitX=0.0;exitY=0.47;exitDx=0;exitDy=0;entryX=1.0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="k3" target="k2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=block;endSize=14;endFill=0;exitX=0.5;exitY=0.0;exitDx=0;exitDy=0;entryX=0.5;entryY=1.0;entryDx=0;entryDy=0;" parent="1" source="k6" target="k4" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=block;endSize=14;endFill=0;dashed=1;exitX=0.5;exitY=0.0;exitDx=0;exitDy=0;entryX=0.5;entryY=1.0;entryDx=0;entryDy=0;" parent="1" source="k7" target="k5" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="«create»" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=open;endSize=10;dashed=1;exitX=1.0;exitY=0.45;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="k3" target="k6" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- MainFrame composition to 4 Panels -->
+        <mxCell id="e6" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=none;startArrow=diamondThin;startFill=1;startSize=18;exitX=0.2;exitY=1.0;exitDx=0;exitDy=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=0;" parent="1" source="k3" target="k9" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="624" y="235" />
+              <mxPoint x="470" y="235" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="l6a" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e6" vertex="1" connectable="0">
+          <mxGeometry x="-0.85" relative="1" as="geometry"><mxPoint x="10" y="-8" as="offset" /></mxGeometry>
+        </mxCell>
+        <mxCell id="l6b" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e6" vertex="1" connectable="0">
+          <mxGeometry x="0.85" relative="1" as="geometry"><mxPoint x="10" y="-8" as="offset" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="e7" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=none;startArrow=diamondThin;startFill=1;startSize=18;exitX=0.8;exitY=1.0;exitDx=0;exitDy=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=0;" parent="1" source="k3" target="k11" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="816" y="235" />
+              <mxPoint x="1010" y="235" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="l7a" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e7" vertex="1" connectable="0">
+          <mxGeometry x="-0.85" relative="1" as="geometry"><mxPoint x="10" y="-8" as="offset" /></mxGeometry>
+        </mxCell>
+        <mxCell id="l7b" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e7" vertex="1" connectable="0">
+          <mxGeometry x="0.85" relative="1" as="geometry"><mxPoint x="10" y="-8" as="offset" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="e8" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=none;startArrow=diamondThin;startFill=1;startSize=18;exitX=0.0;exitY=0.85;exitDx=0;exitDy=0;entryX=0.12;entryY=0.0;entryDx=0;entryDy=0;" parent="1" source="k3" target="k12" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="305" y="163" />
+              <mxPoint x="305" y="480" />
+              <mxPoint x="364" y="480" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="l8a" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e8" vertex="1" connectable="0">
+          <mxGeometry x="-0.88" relative="1" as="geometry"><mxPoint y="-10" as="offset" /></mxGeometry>
+        </mxCell>
+        <mxCell id="l8b" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e8" vertex="1" connectable="0">
+          <mxGeometry x="0.88" relative="1" as="geometry"><mxPoint x="10" y="-8" as="offset" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="e9" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=none;startArrow=diamondThin;startFill=1;startSize=18;exitX=1.0;exitY=0.85;exitDx=0;exitDy=0;entryX=0.88;entryY=0.0;entryDx=0;entryDy=0;" parent="1" source="k3" target="k13" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1210" y="163" />
+              <mxPoint x="1210" y="480" />
+              <mxPoint x="1132" y="480" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="l9a" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e9" vertex="1" connectable="0">
+          <mxGeometry x="-0.88" relative="1" as="geometry"><mxPoint y="-10" as="offset" /></mxGeometry>
+        </mxCell>
+        <mxCell id="l9b" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e9" vertex="1" connectable="0">
+          <mxGeometry x="0.88" relative="1" as="geometry"><mxPoint x="10" y="-8" as="offset" /></mxGeometry>
+        </mxCell>
+
+        <!-- 4 Panels extend JPanel -->
+        <mxCell id="e10" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=block;endSize=14;endFill=0;exitX=1.0;exitY=0.6;exitDx=0;exitDy=0;entryX=0.25;entryY=0.0;entryDx=0;entryDy=0;" parent="1" source="k9" target="k10" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="700" y="383" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e11" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=block;endSize=14;endFill=0;exitX=0.0;exitY=0.6;exitDx=0;exitDy=0;entryX=0.75;entryY=0.0;entryDx=0;entryDy=0;" parent="1" source="k11" target="k10" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="760" y="383" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e12" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=block;endSize=14;endFill=0;exitX=1.0;exitY=0.35;exitDx=0;exitDy=0;entryX=0.25;entryY=1.0;entryDx=0;entryDy=0;" parent="1" source="k12" target="k10" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="700" y="570" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e13" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=block;endSize=14;endFill=0;exitX=0.0;exitY=0.35;exitDx=0;exitDy=0;entryX=0.75;entryY=1.0;entryDx=0;entryDy=0;" parent="1" source="k13" target="k10" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="760" y="568" /></Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Theme dependencies -->
+        <mxCell id="e14" value="«use»" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=open;endSize=10;dashed=1;exitX=0.0;exitY=0.5;exitDx=0;exitDy=0;entryX=1.0;entryY=0.16;entryDx=0;entryDy=0;" parent="1" source="k9" target="k8" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" value="«use»" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=open;endSize=10;dashed=1;exitX=0.0;exitY=0.4;exitDx=0;exitDy=0;entryX=0.5;entryY=1.0;entryDx=0;entryDy=0;" parent="1" source="k12" target="k8" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="150" y="579" /></Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- DAO & Threading & DB & Util -->
+        <mxCell id="e16" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=open;endSize=10;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.15;entryY=0.0;entryDx=0;entryDy=0;" parent="1" source="k6" target="k14" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1095" y="210" />
+              <mxPoint x="1335" y="210" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="l16" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e16" vertex="1" connectable="0">
+          <mxGeometry x="0.85" relative="1" as="geometry"><mxPoint x="10" y="-8" as="offset" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="e17" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=open;endSize=10;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=0;" parent="1" source="k7" target="k14" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="l17" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e17" vertex="1" connectable="0">
+          <mxGeometry x="0.8" relative="1" as="geometry"><mxPoint x="10" y="-8" as="offset" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="e18" value="«use»" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=open;endSize=10;dashed=1;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="k14" target="k15" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" value="«use»" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=open;endSize=10;dashed=1;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=0;" parent="1" source="k14" target="k16" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e20" value="«use»" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=open;endSize=10;dashed=1;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="k11" target="k14" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e21" value="«use»" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=open;endSize=10;dashed=1;exitX=1.0;exitY=0.82;exitDx=0;exitDy=0;entryX=0.0;entryY=0.35;entryDx=0;entryDy=0;" parent="1" source="k11" target="k16" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1235" y="421" />
+              <mxPoint x="1235" y="575" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Panels to Domain Model (SesiBelajar) -->
+        <mxCell id="e22" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=none;startArrow=diamondThin;startFill=0;startSize=18;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.2;entryY=0.0;entryDx=0;entryDy=0;" parent="1" source="k12" target="k18" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="470" y="735" />
+              <mxPoint x="626" y="735" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="l22a" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e22" vertex="1" connectable="0">
+          <mxGeometry x="-0.85" relative="1" as="geometry"><mxPoint x="10" y="-8" as="offset" /></mxGeometry>
+        </mxCell>
+        <mxCell id="l22b" value="0..*" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e22" vertex="1" connectable="0">
+          <mxGeometry x="0.85" relative="1" as="geometry"><mxPoint x="14" y="-8" as="offset" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="e23" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=none;startArrow=diamondThin;startFill=0;startSize=18;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.8;entryY=0.0;entryDx=0;entryDy=0;" parent="1" source="k13" target="k18" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1010" y="735" />
+              <mxPoint x="824" y="735" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="l23a" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e23" vertex="1" connectable="0">
+          <mxGeometry x="-0.85" relative="1" as="geometry"><mxPoint x="10" y="-8" as="offset" /></mxGeometry>
+        </mxCell>
+        <mxCell id="l23b" value="0..*" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;" parent="e23" vertex="1" connectable="0">
+          <mxGeometry x="0.85" relative="1" as="geometry"><mxPoint x="14" y="-8" as="offset" /></mxGeometry>
+        </mxCell>
+
+        <!-- JenisSesi factory & SesiBelajar implements DapatDipantau -->
+        <mxCell id="e24" value="«create»" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=open;endSize=10;dashed=1;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.0;entryY=0.46;entryDx=0;entryDy=0;" parent="1" source="k17" target="k18" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e25" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=block;endSize=14;endFill=0;dashed=1;exitX=1.0;exitY=0.48;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="k18" target="k19" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 5 Subclasses extend SesiBelajar -->
+        <mxCell id="e26" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=block;endSize=14;endFill=0;exitX=0.5;exitY=0.0;exitDx=0;exitDy=0;entryX=0.15;entryY=1.0;entryDx=0;entryDy=0;" parent="1" source="k20" target="k18" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="165" y="1160" />
+              <mxPoint x="610" y="1160" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e27" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=block;endSize=14;endFill=0;exitX=0.5;exitY=0.0;exitDx=0;exitDy=0;entryX=0.33;entryY=1.0;entryDx=0;entryDy=0;" parent="1" source="k21" target="k18" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="455" y="1175" />
+              <mxPoint x="669" y="1175" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e28" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=block;endSize=14;endFill=0;exitX=0.5;exitY=0.0;exitDx=0;exitDy=0;entryX=0.56;entryY=1.0;entryDx=0;entryDy=0;" parent="1" source="k22" target="k18" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e29" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=block;endSize=14;endFill=0;exitX=0.5;exitY=0.0;exitDx=0;exitDy=0;entryX=0.73;entryY=1.0;entryDx=0;entryDy=0;" parent="1" source="k23" target="k18" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1035" y="1175" />
+              <mxPoint x="801" y="1175" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e30" value="" style="html=1;rounded=0;jumpStyle=arc;jumpSize=10;fontSize=11;endArrow=block;endSize=14;endFill=0;exitX=0.5;exitY=0.0;exitDx=0;exitDy=0;entryX=0.88;entryY=1.0;entryDx=0;entryDy=0;" parent="1" source="k24" target="k18" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1325" y="1160" />
+              <mxPoint x="850" y="1160" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+
+  <diagram name="ERD" id="erd">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="750" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Entity utama: sesi_belajar -->
+        <mxCell id="r1" value="&lt;b&gt;sesi_belajar&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="490" y="290" width="180" height="64" as="geometry" />
+        </mxCell>
+
+        <!-- Atribut bagian atas -->
+        <mxCell id="r2" value="&lt;u&gt;&lt;b&gt;id_sesi&lt;/b&gt;&lt;/u&gt; (PK)" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="170" y="140" width="130" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="re2" value="" style="endArrow=none;html=1;strokeWidth=1.5;" edge="1" parent="1" source="r2" target="r1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="r3" value="&lt;b&gt;mata_kuliah&lt;/b&gt;" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="330" y="80" width="130" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="re3" value="" style="endArrow=none;html=1;strokeWidth=1.5;" edge="1" parent="1" source="r3" target="r1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="r4" value="&lt;b&gt;topik&lt;/b&gt;" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="515" y="60" width="130" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="re4" value="" style="endArrow=none;html=1;strokeWidth=1.5;" edge="1" parent="1" source="r4" target="r1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="r5" value="&lt;b&gt;jenis_sesi&lt;/b&gt;" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="700" y="80" width="130" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="re5" value="" style="endArrow=none;html=1;strokeWidth=1.5;" edge="1" parent="1" source="r5" target="r1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="r6" value="&lt;b&gt;tanggal_jadwal&lt;/b&gt;" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="860" y="140" width="140" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="re6" value="" style="endArrow=none;html=1;strokeWidth=1.5;" edge="1" parent="1" source="r6" target="r1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Atribut bagian bawah -->
+        <mxCell id="r7" value="&lt;b&gt;waktu_tenggat&lt;/b&gt;" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="210" y="450" width="140" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="re7" value="" style="endArrow=none;html=1;strokeWidth=1.5;" edge="1" parent="1" source="r7" target="r1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="r8" value="&lt;b&gt;durasi_menit&lt;/b&gt;" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="410" y="510" width="135" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="re8" value="" style="endArrow=none;html=1;strokeWidth=1.5;" edge="1" parent="1" source="r8" target="r1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="r9" value="&lt;b&gt;catatan_khusus&lt;/b&gt;" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="615" y="510" width="145" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="re9" value="" style="endArrow=none;html=1;strokeWidth=1.5;" edge="1" parent="1" source="r9" target="r1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="r10" value="&lt;b&gt;status&lt;/b&gt;" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="820" y="450" width="130" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="re10" value="" style="endArrow=none;html=1;strokeWidth=1.5;" edge="1" parent="1" source="r10" target="r1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Catatan penjelas (sesuai gaya referensi) -->
+        <mxCell id="rn1" value="&lt;i&gt;AUTO_INCREMENT (INT)&lt;/i&gt;" style="text;html=1;align=center;verticalAlign=top;whiteSpace=wrap;fontSize=10;fontColor=#444444;" vertex="1" parent="1">
+          <mxGeometry x="155" y="192" width="160" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="rn2" value="&lt;i&gt;Nilai: TEORI, PRAKTIKUM, REVIEW_UJIAN, TUGAS, QUIZ&lt;/i&gt;" style="text;html=1;align=center;verticalAlign=top;whiteSpace=wrap;fontSize=10;fontColor=#444444;" vertex="1" parent="1">
+          <mxGeometry x="670" y="34" width="200" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="rn3" value="&lt;i&gt;Tipe TIME, default '23:59:00'&lt;/i&gt;" style="text;html=1;align=center;verticalAlign=top;whiteSpace=wrap;fontSize=10;fontColor=#444444;" vertex="1" parent="1">
+          <mxGeometry x="195" y="504" width="170" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="rn4" value="&lt;i&gt;Angka bulat positif (1–1440 menit)&lt;/i&gt;" style="text;html=1;align=center;verticalAlign=top;whiteSpace=wrap;fontSize=10;fontColor=#444444;" vertex="1" parent="1">
+          <mxGeometry x="390" y="564" width="175" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="rn5" value="&lt;i&gt;Opsional, default '' (maks. 150 karakter)&lt;/i&gt;" style="text;html=1;align=center;verticalAlign=top;whiteSpace=wrap;fontSize=10;fontColor=#444444;" vertex="1" parent="1">
+          <mxGeometry x="595" y="564" width="185" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="rn6" value="&lt;i&gt;Nilai: BELUM (default) atau SELESAI&lt;/i&gt;" style="text;html=1;align=center;verticalAlign=top;whiteSpace=wrap;fontSize=10;fontColor=#444444;" vertex="1" parent="1">
+          <mxGeometry x="800" y="504" width="175" height="26" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+
+  <diagram name="USE CASE" id="usecase">
+    <mxGraphModel dx="1600" dy="1060" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1450" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Aktor -->
+        <mxCell id="u1" value="Pengguna" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;" parent="1" vertex="1">
+          <mxGeometry x="120" y="420" width="30" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- Primary Use Cases -->
+        <mxCell id="u2" value="Menambah Sesi Belajar" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="340" y="120" width="190" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u3" value="Mengelola Riwayat Sesi" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="340" y="340" width="190" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u4" value="Memantau Progres Belajar" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="340" y="560" width="190" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u5" value="Memantau Lama Belajar" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="340" y="770" width="190" height="54" as="geometry" />
+        </mxCell>
+
+        <!-- Secondary Use Cases (Include & Extend) -->
+        <mxCell id="u6" value="Menggunakan Preset Tanggal/Jam/Durasi" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="700" y="30" width="200" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u7" value="Melihat Pratinjau Beban &amp; Tenggat" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="700" y="105" width="200" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u8" value="Memvalidasi Input Sesi" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="700" y="185" width="200" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u9" value="Menyaring &amp; Mencari Sesi" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="700" y="265" width="200" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u10" value="Mengedit Sesi Belajar" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="700" y="340" width="200" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u11" value="Menghapus Sesi Belajar" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="700" y="415" width="200" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u12" value="Mengubah Status Selesai/Belum" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="700" y="490" width="200" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u13" value="Menjalankan Timer Countdown &amp; Overtime" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="700" y="565" width="210" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u14" value="Melihat Detail &amp; Filter Progres" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="700" y="640" width="200" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u15" value="Menampilkan Grafik &amp; Tabel Durasi" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="700" y="725" width="200" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u16" value="Menyaring Cakupan &amp; Mengurutkan Matkul" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="700" y="800" width="210" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u17" value="Menyalin Ringkasan ke Clipboard" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="700" y="875" width="200" height="54" as="geometry" />
+        </mxCell>
+
+        <!-- Kolom kanan: Operasi Database -->
+        <mxCell id="u18" value="Menyimpan Perubahan ke Database" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="1080" y="340" width="210" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="u19" value="Memuat &amp; Sinkronisasi Data DB" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;" parent="1" vertex="1">
+          <mxGeometry x="1080" y="640" width="210" height="54" as="geometry" />
+        </mxCell>
+
+        <!-- Asosiasi Aktor -> Primary Use Cases -->
+        <mxCell id="ue1" value="" style="endArrow=none;html=1;rounded=0;" parent="1" source="u1" target="u2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue2" value="" style="endArrow=none;html=1;rounded=0;" parent="1" source="u1" target="u3" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue3" value="" style="endArrow=none;html=1;rounded=0;" parent="1" source="u1" target="u4" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue4" value="" style="endArrow=none;html=1;rounded=0;" parent="1" source="u1" target="u5" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Relasi Menambah Sesi Belajar -->
+        <mxCell id="ue5" value="«extend»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u6" target="u2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue6" value="«include»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u2" target="u7" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue7" value="«include»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u2" target="u8" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue8" value="«include»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;exitX=0.5;exitY=0.0;exitDx=0;exitDy=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=0;" parent="1" source="u2" target="u18" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="435" y="10" />
+              <mxPoint x="1185" y="10" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Relasi Mengelola Riwayat Sesi -->
+        <mxCell id="ue9" value="«extend»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u9" target="u3" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue10" value="«extend»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u10" target="u3" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue11" value="«extend»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u11" target="u3" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue12" value="«extend»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u12" target="u3" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue13" value="«include»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u10" target="u8" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="940" y="355" />
+              <mxPoint x="940" y="212" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ue14" value="«include»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u10" target="u18" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue15" value="«include»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u11" target="u18" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue16" value="«include»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u12" target="u18" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Relasi Memantau Progres Belajar -->
+        <mxCell id="ue17" value="«extend»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u12" target="u4" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue18" value="«include»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u4" target="u13" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue19" value="«extend»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u14" target="u4" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue20" value="«include»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u13" target="u19" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Relasi Memantau Lama Belajar -->
+        <mxCell id="ue21" value="«include»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u5" target="u15" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue22" value="«extend»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u16" target="u5" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue23" value="«extend»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u17" target="u5" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue24" value="«include»" style="endArrow=open;endSize=10;dashed=1;html=1;rounded=0;" parent="1" source="u15" target="u19" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

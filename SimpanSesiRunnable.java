@@ -1,44 +1,39 @@
-import java.sql.SQLException; // Mengimpor SQLException untuk menangani kegagalan operasi tulis database
-import javax.swing.JOptionPane; // Mengimpor JOptionPane untuk notifikasi sukses atau gagal
-import javax.swing.SwingUtilities; // Mengimpor SwingUtilities untuk eksekusi aman di Event Dispatch Thread
+import java.sql.SQLException;
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 
-// Kelas Runnable untuk menjalankan proses tambah, edit, ubah status, atau hapus sesi di latar belakang
+// Runnable untuk menjalankan proses tambah, edit, ubah status, atau hapus sesi di latar belakang
 public class SimpanSesiRunnable implements Runnable {
 
-    // Jenis aksi database yang akan dijalankan oleh runnable ini
-    public enum ModeAksi {
-        TAMBAH, // Menambah sesi belajar baru
-        UPDATE, // Memperbarui sesi belajar yang sudah ada
-        UBAH_STATUS, // Mengubah status BELUM <-> SELESAI
-        HAPUS // Menghapus sesi berdasarkan ID
+    public static final class ModeAksi {
+        public static final String TAMBAH = "TAMBAH";
+        public static final String UPDATE = "UPDATE";
+        public static final String UBAH_STATUS = "UBAH_STATUS";
+        public static final String HAPUS = "HAPUS";
+        private ModeAksi() {}
     }
 
-    // Callback opsional setelah operasi berhasil untuk menyegarkan tabel/form di UI
     public interface CallbackSelesai {
         void onOperasiBerhasil(String pesanSukses);
     }
 
-    // Callback opsional saat operasi database gagal agar UI bisa memulihkan state tombol dan menampilkan pesan
     public interface CallbackGagal {
         void onOperasiGagal(String pesanError);
     }
 
-    private final JadwalDAO jadwalDAO; // DAO untuk mengeksekusi perintah SQL
-    private final ModeAksi modeAksi; // Jenis aksi yang sedang dijalankan
-    private final SesiBelajar sesiTarget; // Objek sesi (dipakai untuk TAMBAH dan UPDATE)
-    private final int idTarget; // ID sesi (dipakai untuk UBAH_STATUS dan HAPUS)
-    private final String statusBaru; // Status tujuan saat mode UBAH_STATUS
-    private final CallbackSelesai callback; // Callback setelah operasi selesai
-    private final CallbackGagal callbackGagal; // Callback opsional jika operasi gagal
+    private final JadwalDAO jadwalDAO;
+    private final String modeAksi;
+    private final SesiBelajar sesiTarget;
+    private final int idTarget;
+    private final String statusBaru;
+    private final CallbackSelesai callback;
+    private final CallbackGagal callbackGagal;
 
-    // Constructor khusus untuk aksi TAMBAH atau UPDATE data sesi (kompatibel penuh)
-    public SimpanSesiRunnable(JadwalDAO jadwalDAO, ModeAksi modeAksi, SesiBelajar sesiTarget,
-                              CallbackSelesai callback) {
+    public SimpanSesiRunnable(JadwalDAO jadwalDAO, String modeAksi, SesiBelajar sesiTarget, CallbackSelesai callback) {
         this(jadwalDAO, modeAksi, sesiTarget, callback, null);
     }
 
-    // Constructor overload untuk aksi TAMBAH atau UPDATE dengan callback gagal
-    public SimpanSesiRunnable(JadwalDAO jadwalDAO, ModeAksi modeAksi, SesiBelajar sesiTarget,
+    public SimpanSesiRunnable(JadwalDAO jadwalDAO, String modeAksi, SesiBelajar sesiTarget,
                               CallbackSelesai callback, CallbackGagal callbackGagal) {
         this.jadwalDAO = jadwalDAO;
         this.modeAksi = modeAksi;
@@ -49,14 +44,12 @@ public class SimpanSesiRunnable implements Runnable {
         this.callbackGagal = callbackGagal;
     }
 
-    // Constructor khusus untuk aksi UBAH_STATUS atau HAPUS berdasarkan ID (kompatibel penuh)
-    public SimpanSesiRunnable(JadwalDAO jadwalDAO, ModeAksi modeAksi, int idTarget,
+    public SimpanSesiRunnable(JadwalDAO jadwalDAO, String modeAksi, int idTarget,
                               String statusBaru, CallbackSelesai callback) {
         this(jadwalDAO, modeAksi, idTarget, statusBaru, callback, null);
     }
 
-    // Constructor overload untuk aksi UBAH_STATUS atau HAPUS dengan callback gagal
-    public SimpanSesiRunnable(JadwalDAO jadwalDAO, ModeAksi modeAksi, int idTarget,
+    public SimpanSesiRunnable(JadwalDAO jadwalDAO, String modeAksi, int idTarget,
                               String statusBaru, CallbackSelesai callback, CallbackGagal callbackGagal) {
         this.jadwalDAO = jadwalDAO;
         this.modeAksi = modeAksi;
@@ -67,69 +60,50 @@ public class SimpanSesiRunnable implements Runnable {
         this.callbackGagal = callbackGagal;
     }
 
-    // Method run() mengeksekusi query tulis ke MySQL di background thread
     @Override
     public void run() {
         try {
-            boolean berhasil = false; // Penanda status eksekusi query
-            String pesan = ""; // Pesan informasi setelah operasi berhasil
+            boolean berhasil = false;
+            String pesan = "";
 
-            // Menjalankan method DAO sesuai mode aksi yang dipilih
-            switch (modeAksi) {
-                case TAMBAH:
-                    berhasil = jadwalDAO.tambahSesi(sesiTarget); // Menyimpan sesi baru
-                    pesan = "Sesi belajar berhasil ditambahkan.";
-                    break;
-                case UPDATE:
-                    berhasil = jadwalDAO.updateSesi(sesiTarget); // Mengubah data sesi yang ada
-                    pesan = "Data sesi belajar berhasil diperbarui.";
-                    break;
-                case UBAH_STATUS:
-                    berhasil = jadwalDAO.updateStatusSesi(idTarget, statusBaru); // Mengubah status BELUM/SELESAI
-                    pesan = "Status sesi berhasil diperbarui menjadi " + statusBaru + ".";
-                    break;
-                case HAPUS:
-                    berhasil = jadwalDAO.hapusSesi(idTarget); // Menghapus sesi dari database
-                    pesan = "Sesi belajar berhasil dihapus.";
-                    break;
+            if (ModeAksi.TAMBAH.equals(modeAksi)) {
+                berhasil = jadwalDAO.tambahSesi(sesiTarget);
+                pesan = "Sesi belajar berhasil ditambahkan.";
+            } else if (ModeAksi.UPDATE.equals(modeAksi)) {
+                berhasil = jadwalDAO.updateSesi(sesiTarget);
+                pesan = "Data sesi belajar berhasil diperbarui.";
+            } else if (ModeAksi.UBAH_STATUS.equals(modeAksi)) {
+                berhasil = jadwalDAO.updateStatusSesi(idTarget, statusBaru);
+                pesan = "Status sesi berhasil diperbarui menjadi " + statusBaru + ".";
+            } else if (ModeAksi.HAPUS.equals(modeAksi)) {
+                berhasil = jadwalDAO.hapusSesi(idTarget);
+                pesan = "Sesi belajar berhasil dihapus.";
             }
 
             final boolean statusAkhir = berhasil;
             final String pesanAkhir = pesan;
 
-            // Kembali ke Event Dispatch Thread (EDT) untuk memperbarui UI dan memberi notifikasi
             SwingUtilities.invokeLater(() -> {
                 if (statusAkhir) {
                     if (callback != null) {
-                        callback.onOperasiBerhasil(pesanAkhir); // Memicu refresh data di UI
+                        callback.onOperasiBerhasil(pesanAkhir);
                     }
                 } else {
                     String pesanGagal = "Operasi tidak mengubah data apa pun (periksa data target).";
                     if (callbackGagal != null) {
                         callbackGagal.onOperasiGagal(pesanGagal);
                     } else {
-                        JOptionPane.showMessageDialog(
-                                null,
-                                pesanGagal,
-                                "Informasi",
-                                JOptionPane.WARNING_MESSAGE
-                        );
+                        JOptionPane.showMessageDialog(null, pesanGagal, "Informasi", JOptionPane.WARNING_MESSAGE);
                     }
                 }
             });
         } catch (SQLException ex) {
             final String pesanError = "Terjadi kesalahan database: " + ex.getMessage();
-            // Menampilkan pesan error ke pengguna jika terjadi masalah koneksi atau query SQL
             SwingUtilities.invokeLater(() -> {
                 if (callbackGagal != null) {
                     callbackGagal.onOperasiGagal(pesanError);
                 } else {
-                    JOptionPane.showMessageDialog(
-                            null,
-                            pesanError,
-                            "Error Database",
-                            JOptionPane.ERROR_MESSAGE
-                    );
+                    JOptionPane.showMessageDialog(null, pesanError, "Error Database", JOptionPane.ERROR_MESSAGE);
                 }
             });
         }

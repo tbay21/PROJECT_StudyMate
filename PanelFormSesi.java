@@ -1,98 +1,51 @@
 import java.awt.*;
 import java.awt.event.*;
 import java.time.*;
-import java.time.format.*;
+import java.time.format.DateTimeParseException;
 import java.util.*;
+import java.util.List;
 import javax.swing.*;
-import javax.swing.event.*;
 
-
-// Panel halaman Form Sesi Belajar modern & interaktif untuk menambah sesi baru atau mengedit sesi yang sudah ada
+// Panel halaman Form Sesi Belajar untuk menambah atau mengedit sesi belajar
 public class PanelFormSesi extends JPanel {
 
-    // Listener untuk memberi tahu MainFrame bahwa operasi simpan/update berhasil
     public interface ListenerFormSesi {
         void onSimpanSukses(String pesan);
     }
 
-    private static final int[] PRESET_DURASI_MENIT = {25, 45, 60, 90};
+    private static final int[] PRESET_DURASI = {25, 45, 60, 90};
 
-    private final JadwalDAO jadwalDAO; // DAO untuk akses database
-    private final ListenerFormSesi listener; // Callback ke MainFrame
+    private final JadwalDAO jadwalDAO;
+    private final ListenerFormSesi listener;
 
-    private StudyMateTheme.ModernTextField txtMataKuliah; // Input nama mata kuliah
-    private StudyMateTheme.ModernTextField txtTopik; // Input topik belajar
-    private JComboBox<String> cmbJenisSesi; // Pilihan TEORI, PRAKTIKUM, REVIEW_UJIAN, TUGAS, QUIZ
-    private StudyMateTheme.ModernTextField txtTanggal; // Input tanggal jadwal (YYYY-MM-DD)
-    private StudyMateTheme.ModernTextField txtWaktuTenggat; // Input jam:menit tenggat (HH:mm)
-    private StudyMateTheme.ModernTextField txtDurasi; // Input durasi dalam menit
-    private StudyMateTheme.ModernTextField txtCatatanKhusus; // Input detail khusus sesi
-    private JComboBox<String> cmbStatus; // Pilihan status BELUM atau SELESAI
+    private StudyMateTheme.ModernTextField txtMataKuliah, txtTopik, txtTanggal, txtWaktuTenggat, txtDurasi, txtCatatanKhusus;
+    private JComboBox<String> cmbJenisSesi, cmbStatus;
 
-    // Label umpan balik validasi inline & penghitung karakter per field
-    private JLabel lblInfoMataKuliah;
-    private JLabel lblCountMataKuliah;
-    private JLabel lblInfoTopik;
-    private JLabel lblCountTopik;
-    private JLabel lblInfoTanggal;
-    private JLabel lblInfoWaktu;
-    private JLabel lblInfoDurasi;
-    private JLabel lblHintCatatan;
-    private JLabel lblCountCatatan;
+    private JLabel lblInfoMataKuliah, lblCountMataKuliah, lblInfoTopik, lblCountTopik;
+    private JLabel lblInfoTanggal, lblInfoWaktu, lblInfoDurasi, lblHintCatatan, lblCountCatatan;
+    private final boolean[] sentuh = new boolean[6]; // 0:matkul 1:topik 2:tgl 3:waktu 4:durasi 5:catatan
+    private boolean sedangReset = false, sedangMenyimpan = false;
+    private int idSesiSedangDiedit = 0;
 
-    // Penanda apakah field sudah disentuh user agar error inline tidak muncul sebelum mulai mengetik
-    private boolean sentuhMataKuliah = false;
-    private boolean sentuhTopik = false;
-    private boolean sentuhTanggal = false;
-    private boolean sentuhWaktu = false;
-    private boolean sentuhDurasi = false;
-    private boolean sentuhCatatan = false;
-    private boolean sedangResetProgramatik = false;
-
-    // Tombol preset cepat dengan indikator aktif (chip)
-    private StudyMateTheme.ModernButton btnHariIni;
-    private StudyMateTheme.ModernButton btnBesok;
-    private StudyMateTheme.ModernButton btnPlus7Hari;
-    private StudyMateTheme.ModernButton btnJam2359;
-    private StudyMateTheme.ModernButton btnJam1700;
-    private StudyMateTheme.ModernButton btnJamPlus1;
+    private StudyMateTheme.ModernButton btnHariIni, btnBesok, btnPlus7Hari, btnJam2359, btnJam1700, btnJamPlus1;
     private final Map<Integer, StudyMateTheme.ModernButton> chipDurasiMap = new LinkedHashMap<>();
+    private StudyMateTheme.PillBadge badgeMode, badgePreviewJenis, badgePreviewStatus, badgePreviewSiap;
+    private StudyMateTheme.StatusBanner statusBanner;
+    private StudyMateTheme.ModernButton btnSimpan, btnUpdate, btnReset;
 
-    private StudyMateTheme.PillBadge badgeMode; // Penanda mode tambah vs mode edit
-    private StudyMateTheme.StatusBanner statusBanner; // Umpan balik status & validasi
+    private JLabel lblPreviewMatkul, lblPreviewTopik, lblPreviewTenggat, lblPreviewStatusWaktu;
+    private JLabel lblPreviewBobot, lblPreviewDurasi, lblPreviewBeban, lblPreviewDetail;
 
-    private StudyMateTheme.ModernButton btnSimpan; // Tombol tambah sesi baru
-    private StudyMateTheme.ModernButton btnUpdate; // Tombol simpan perubahan data yang sedang diedit
-    private StudyMateTheme.ModernButton btnReset; // Tombol mengosongkan/mereset form
-
-    // Komponen kartu pratinjau ringkasan sesi sebelum disimpan
-    private StudyMateTheme.PillBadge badgePreviewJenis;
-    private StudyMateTheme.PillBadge badgePreviewStatus;
-    private StudyMateTheme.PillBadge badgePreviewSiap;
-    private JLabel lblPreviewMatkul;
-    private JLabel lblPreviewTopik;
-    private JLabel lblPreviewTenggat;
-    private JLabel lblPreviewStatusWaktu;
-    private JLabel lblPreviewBobot;
-    private JLabel lblPreviewDurasi;
-    private JLabel lblPreviewBeban;
-    private JLabel lblPreviewDetail;
-
-    private int idSesiSedangDiedit = 0; // Menyimpan ID sesi saat mode edit aktif (0 berarti mode tambah)
-    private boolean sedangMenyimpan = false; // Mencegah klik ganda saat thread database sedang berjalan
-
-    // Constructor panel form sesi
     public PanelFormSesi(JadwalDAO jadwalDAO, ListenerFormSesi listener) {
         this.jadwalDAO = jadwalDAO;
         this.listener = listener;
         initKomponen();
         perbaruiHintCatatan();
         perbaruiHighlightPreset();
-        perbaruiPratinjauRingkasan();
+        perbaruiPratinjau();
         aturModeTambah();
     }
 
-    // Membangun tata letak modern 2 kolom (kartu form utama terstruktur + kartu pratinjau ringkasan & panduan)
     private void initKomponen() {
         setLayout(new BorderLayout());
         setBackground(StudyMateTheme.BG_CANVAS);
@@ -102,79 +55,54 @@ public class PanelFormSesi extends JPanel {
         wrapper.setBackground(StudyMateTheme.BG_CANVAS);
         wrapper.setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24));
 
-        GridBagConstraints rootGbc = new GridBagConstraints();
-        rootGbc.gridy = 0;
-        rootGbc.fill = GridBagConstraints.BOTH;
-        rootGbc.anchor = GridBagConstraints.NORTHWEST;
-        rootGbc.weighty = 1.0;
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridy = 0;
+        gbc.fill = GridBagConstraints.BOTH;
+        gbc.anchor = GridBagConstraints.NORTHWEST;
+        gbc.weighty = 1.0;
 
-        // Kolom kiri (utama): Kartu Form Input
-        rootGbc.gridx = 0;
-        rootGbc.weightx = 0.64;
-        rootGbc.insets = new Insets(0, 0, 0, 18);
-        wrapper.add(buatKartuForm(), rootGbc);
+        gbc.gridx = 0; gbc.weightx = 0.64; gbc.insets = new Insets(0, 0, 0, 18);
+        wrapper.add(buatKartuForm(), gbc);
 
-        // Kolom kanan: Kartu Pratinjau Ringkasan Sesi & Panduan Jenis Sesi
-        rootGbc.gridx = 1;
-        rootGbc.weightx = 0.36;
-        rootGbc.insets = new Insets(0, 0, 0, 0);
-        wrapper.add(buatPanelSamping(), rootGbc);
+        gbc.gridx = 1; gbc.weightx = 0.36; gbc.insets = new Insets(0, 0, 0, 0);
+        wrapper.add(buatPanelSamping(), gbc);
 
-        JScrollPane scrollPane = new JScrollPane(wrapper);
-        StudyMateTheme.stylePageScrollPane(scrollPane);
-        add(scrollPane, BorderLayout.CENTER);
+        JScrollPane sp = new JScrollPane(wrapper);
+        StudyMateTheme.stylePageScrollPane(sp);
+        add(sp, BorderLayout.CENTER);
     }
 
-    // Membangun kartu form utama dengan pemisahan bagian rapi, preset interaktif, validasi inline, dan tombol aksi
     private JPanel buatKartuForm() {
         StudyMateTheme.RoundedPanel card = new StudyMateTheme.RoundedPanel();
-        card.setLayout(new BorderLayout(0, 16));
+        card.setLayout(new BorderLayout(0, 14));
         card.setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
 
-        // Header kartu + mode badge + banner umpan balik status
-        JPanel headerArea = new JPanel();
-        headerArea.setOpaque(false);
-        headerArea.setLayout(new BoxLayout(headerArea, BoxLayout.Y_AXIS));
+        // Header + status banner
+        JPanel header = new JPanel();
+        header.setOpaque(false);
+        header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
 
         JPanel titleRow = new JPanel(new BorderLayout(12, 0));
         titleRow.setOpaque(false);
         titleRow.setAlignmentX(LEFT_ALIGNMENT);
-
-        JPanel titleText = new JPanel();
-        titleText.setOpaque(false);
-        titleText.setLayout(new BoxLayout(titleText, BoxLayout.Y_AXIS));
-        JLabel lblJudul = new JLabel("Tambah & Kelola Sesi Belajar");
-        lblJudul.setFont(StudyMateTheme.FONT_SECTION_TITLE);
-        lblJudul.setForeground(StudyMateTheme.TEXT_PRIMARY);
-        JLabel lblSub = new JLabel("Susun rencana belajar, tugas, atau persiapan quiz dengan tenggat dan durasi terukur.");
-        lblSub.setFont(StudyMateTheme.FONT_CAPTION);
-        lblSub.setForeground(StudyMateTheme.TEXT_MUTED);
-        titleText.add(lblJudul);
-        titleText.add(Box.createVerticalStrut(3));
-        titleText.add(lblSub);
-
         badgeMode = new StudyMateTheme.PillBadge("MODE TAMBAH", StudyMateTheme.PRIMARY_SOFT, StudyMateTheme.PRIMARY);
         JPanel badgeWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         badgeWrap.setOpaque(false);
         badgeWrap.add(badgeMode);
-
-        titleRow.add(titleText, BorderLayout.CENTER);
+        titleRow.add(StudyMateTheme.buatHeaderKartu("Tambah & Kelola Sesi Belajar",
+                "Susun rencana belajar, tugas, atau persiapan quiz dengan tenggat dan durasi terukur."), BorderLayout.CENTER);
         titleRow.add(badgeWrap, BorderLayout.EAST);
 
         statusBanner = new StudyMateTheme.StatusBanner();
         statusBanner.setAlignmentX(LEFT_ALIGNMENT);
-        statusBanner.showMessage(
-                StudyMateTheme.BannerType.INFO,
-                "Lengkapi formulir lalu klik 'Tambah Sesi'. Pratinjau di kanan diperbarui otomatis."
-        );
+        statusBanner.showMessage(StudyMateTheme.BannerType.INFO, "Lengkapi formulir lalu klik 'Tambah Sesi'. Pratinjau di kanan diperbarui otomatis.");
 
-        headerArea.add(titleRow);
-        headerArea.add(Box.createVerticalStrut(12));
-        headerArea.add(statusBanner);
+        header.add(titleRow);
+        header.add(Box.createVerticalStrut(12));
+        header.add(statusBanner);
+        card.add(header, BorderLayout.NORTH);
 
-        card.add(headerArea, BorderLayout.NORTH);
-
-        // Inisialisasi field inti modern
+        // Inisialisasi field
         txtMataKuliah = new StudyMateTheme.ModernTextField(20, "cth: Pemrograman Berorientasi Objek");
         txtTopik = new StudyMateTheme.ModernTextField(20, "cth: Polymorphism & Java Swing Timer");
         cmbJenisSesi = new JComboBox<>(JenisSesi.semuaKode());
@@ -192,323 +120,151 @@ public class PanelFormSesi extends JPanel {
         StudyMateTheme.styleComboBox(cmbStatus);
         StudyMateTheme.applyStatusComboRenderer(cmbStatus);
 
-        txtMataKuliah.setToolTipText("Nama mata kuliah (wajib, maksimal 100 karakter)");
-        txtTopik.setToolTipText("Topik atau materi yang dipelajari (wajib, maksimal 150 karakter)");
-        txtTanggal.setToolTipText("Format wajib YYYY-MM-DD, contoh: " + LocalDate.now());
-        txtWaktuTenggat.setToolTipText("Jam & menit tenggat format HH:mm (24 jam), contoh: 23:59 atau 17:30");
-        txtDurasi.setToolTipText("Angka bulat positif dalam satuan menit (misal 25, 45, 60, 90)");
+        lblInfoMataKuliah = buatCaption("Wajib diisi • maksimal 100 karakter");
+        lblCountMataKuliah = buatCaption("0/100");
+        lblInfoTopik = buatCaption("Wajib diisi • maksimal 150 karakter");
+        lblCountTopik = buatCaption("0/150");
+        lblInfoTanggal = buatCaption("Format standar: YYYY-MM-DD");
+        lblInfoWaktu = buatCaption("Format 24 jam HH:mm (tenggat realtime)");
+        lblInfoDurasi = buatCaption("Angka bulat positif (> 0 menit)");
+        lblHintCatatan = buatCaption("");
+        lblCountCatatan = buatCaption("0/150");
 
-        // Label validasi inline & counter
-        lblInfoMataKuliah = buatLabelHelper("Wajib diisi • maksimal 100 karakter");
-        lblCountMataKuliah = buatLabelCounter("0/100");
-        lblInfoTopik = buatLabelHelper("Wajib diisi • maksimal 150 karakter");
-        lblCountTopik = buatLabelCounter("0/150");
-        lblInfoTanggal = buatLabelHelper("Format standar: YYYY-MM-DD");
-        lblInfoWaktu = buatLabelHelper("Format 24 jam HH:mm (tenggat realtime)");
-        lblInfoDurasi = buatLabelHelper("Angka bulat positif (> 0 menit)");
-        lblHintCatatan = buatLabelHelper("");
-        lblCountCatatan = buatLabelCounter("0/150");
+        JPanel sections = new JPanel();
+        sections.setOpaque(false);
+        sections.setLayout(new BoxLayout(sections, BoxLayout.Y_AXIS));
 
-        // Wadah utama bagian-bagian form
-        JPanel formSections = new JPanel();
-        formSections.setOpaque(false);
-        formSections.setLayout(new BoxLayout(formSections, BoxLayout.Y_AXIS));
+        // Bagian 1 & 2
+        JPanel g1 = buatGrid();
+        tambahField(g1, 0, 0, 1, "Mata Kuliah *", lblCountMataKuliah, txtMataKuliah, lblInfoMataKuliah);
+        tambahField(g1, 1, 0, 1, "Topik Belajar *", lblCountTopik, txtTopik, lblInfoTopik);
+        sections.add(buatBagian("1", "Informasi Akademik", "Tentukan mata kuliah dan topik yang dipelajari.", g1));
+        sections.add(Box.createVerticalStrut(10));
 
-        // === BAGIAN 1: INFORMASI AKADEMIK ===
-        JPanel sec1 = buatPanelBagian(
-                "1", "Informasi Akademik", "Tentukan mata kuliah dan fokus topik yang akan dipelajari."
-        );
-        JPanel grid1 = new JPanel(new GridBagLayout());
-        grid1.setOpaque(false);
-        GridBagConstraints g1 = buatGbcDasar();
-        tambahField(grid1, g1, 0, 0, 1, "Mata Kuliah *", lblCountMataKuliah, txtMataKuliah, lblInfoMataKuliah);
-        tambahField(grid1, g1, 1, 0, 1, "Topik Belajar *", lblCountTopik, txtTopik, lblInfoTopik);
-        sec1.add(grid1, BorderLayout.CENTER);
+        JPanel g2 = buatGrid();
+        tambahField(g2, 0, 0, 1, "Jenis Sesi *", null, cmbJenisSesi, buatCaption("Bobot beban & kategori rekap"));
+        tambahField(g2, 1, 0, 1, "Status *", null, cmbStatus, buatCaption("Status BELUM dipantau timer realtime"));
+        sections.add(buatBagian("2", "Klasifikasi & Status Sesi", "Pilih jenis sesi dan status pengerjaan.", g2));
+        sections.add(Box.createVerticalStrut(10));
 
-        // === BAGIAN 2: KLASIFIKASI & STATUS ===
-        JPanel sec2 = buatPanelBagian(
-                "2", "Klasifikasi & Status Sesi", "Pilih jenis sesi (termasuk Tugas & Quiz) dan status pengerjaan."
-        );
-        JPanel grid2 = new JPanel(new GridBagLayout());
-        grid2.setOpaque(false);
-        GridBagConstraints g2 = buatGbcDasar();
-        tambahField(grid2, g2, 0, 0, 1, "Jenis Sesi *", null, cmbJenisSesi,
-                buatLabelHelper("Bobot beban & kategori rekap"));
-        tambahField(grid2, g2, 1, 0, 1, "Status *", null, cmbStatus,
-                buatLabelHelper("Status BELUM dipantau timer realtime"));
-        sec2.add(grid2, BorderLayout.CENTER);
+        // Bagian 3: Jadwal, Tenggat & Durasi + preset chips
+        btnHariIni = buatChip("Hari Ini", () -> setTanggal(LocalDate.now()));
+        btnBesok = buatChip("Besok", () -> setTanggal(LocalDate.now().plusDays(1)));
+        btnPlus7Hari = buatChip("+7 Hari", () -> setTanggal(LocalDate.now().plusDays(7)));
 
-        // === BAGIAN 3: JADWAL, TENGGAT & DURASI ===
-        JPanel sec3 = buatPanelBagian(
-                "3", "Jadwal, Tenggat Waktu & Durasi", "Gunakan tombol cepat atau isi manual tanggal, jam tenggat, dan durasi."
-        );
-        JPanel grid3 = new JPanel(new GridBagLayout());
-        grid3.setOpaque(false);
-        GridBagConstraints g3 = buatGbcDasar();
+        btnJam2359 = buatChip("23:59", () -> setWaktu(LocalTime.of(23, 59)));
+        btnJam1700 = buatChip("17:00", () -> setWaktu(LocalTime.of(17, 0)));
+        btnJamPlus1 = buatChip("+1 Jam", () -> {
+            LocalDateTime t = LocalDateTime.now().plusHours(1).withSecond(0).withNano(0);
+            sentuh[2] = sentuh[3] = true;
+            txtTanggal.setText(t.toLocalDate().toString());
+            txtWaktuTenggat.setText(t.toLocalTime().format(WaktuTenggatUtil.FORMAT_JAM_MENIT));
+            validasiTanggal(true);
+            validasiWaktu(true);
+            perbaruiHighlightPreset();
+            perbaruiPratinjau();
+        });
 
-        // Blok Tanggal + Preset Cepat Hari Ini / Besok / +7 Hari
-        JPanel tanggalBox = new JPanel(new BorderLayout(0, 6));
-        tanggalBox.setOpaque(false);
-        tanggalBox.add(txtTanggal, BorderLayout.CENTER);
-        JPanel quickTanggal = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        quickTanggal.setOpaque(false);
-        btnHariIni = new StudyMateTheme.ModernButton("Hari Ini", StudyMateTheme.ButtonVariant.CHIP);
-        btnBesok = new StudyMateTheme.ModernButton("Besok", StudyMateTheme.ButtonVariant.CHIP);
-        btnPlus7Hari = new StudyMateTheme.ModernButton("+7 Hari", StudyMateTheme.ButtonVariant.CHIP);
-        btnHariIni.addActionListener(e -> terapkanTanggalCepat(LocalDate.now()));
-        btnBesok.addActionListener(e -> terapkanTanggalCepat(LocalDate.now().plusDays(1)));
-        btnPlus7Hari.addActionListener(e -> terapkanTanggalCepat(LocalDate.now().plusDays(7)));
-        quickTanggal.add(btnHariIni);
-        quickTanggal.add(btnBesok);
-        quickTanggal.add(btnPlus7Hari);
-        tanggalBox.add(quickTanggal, BorderLayout.SOUTH);
-
-        // Blok Waktu Tenggat + Preset Cepat
-        JPanel waktuBox = new JPanel(new BorderLayout(0, 6));
-        waktuBox.setOpaque(false);
-        waktuBox.add(txtWaktuTenggat, BorderLayout.CENTER);
-        JPanel quickWaktu = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        quickWaktu.setOpaque(false);
-        btnJam2359 = new StudyMateTheme.ModernButton("23:59", StudyMateTheme.ButtonVariant.CHIP);
-        btnJam1700 = new StudyMateTheme.ModernButton("17:00", StudyMateTheme.ButtonVariant.CHIP);
-        btnJamPlus1 = new StudyMateTheme.ModernButton("+1 Jam", StudyMateTheme.ButtonVariant.CHIP);
-        btnJam2359.addActionListener(e -> terapkanWaktuCepat(LocalTime.of(23, 59), false));
-        btnJam1700.addActionListener(e -> terapkanWaktuCepat(LocalTime.of(17, 0), false));
-        btnJamPlus1.addActionListener(e -> terapkanTenggatRelatifJam(1));
-        quickWaktu.add(btnJam2359);
-        quickWaktu.add(btnJam1700);
-        quickWaktu.add(btnJamPlus1);
-        waktuBox.add(quickWaktu, BorderLayout.SOUTH);
-
-        // Blok Durasi + Preset Cepat 25, 45, 60, 90 menit
-        JPanel durasiBox = new JPanel(new BorderLayout(0, 7));
-        durasiBox.setOpaque(false);
-        durasiBox.add(txtDurasi, BorderLayout.CENTER);
-        JPanel quickDurasi = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        quickDurasi.setOpaque(false);
-        for (int menit : PRESET_DURASI_MENIT) {
-            StudyMateTheme.ModernButton chip = new StudyMateTheme.ModernButton(
-                    menit + " mnt", StudyMateTheme.ButtonVariant.CHIP
-            );
-            chip.addActionListener(e -> {
-                sentuhDurasi = true;
+        List<JComponent> chipsDurasi = new ArrayList<>();
+        for (int menit : PRESET_DURASI) {
+            StudyMateTheme.ModernButton chip = buatChip(menit + " mnt", () -> {
+                sentuh[4] = true;
                 txtDurasi.setText(String.valueOf(menit));
-                validasiFieldDurasi(true);
+                validasiDurasi(true);
                 perbaruiHighlightPreset();
-                perbaruiPratinjauRingkasan();
+                perbaruiPratinjau();
             });
             chipDurasiMap.put(menit, chip);
-            quickDurasi.add(chip);
+            chipsDurasi.add(chip);
         }
-        durasiBox.add(quickDurasi, BorderLayout.SOUTH);
 
-        tambahField(grid3, g3, 0, 0, 1, "Tanggal (YYYY-MM-DD) *", null, tanggalBox, lblInfoTanggal);
-        tambahField(grid3, g3, 1, 0, 1, "Waktu Tenggat (HH:mm) *", null, waktuBox, lblInfoWaktu);
-        tambahField(grid3, g3, 0, 1, 2, "Durasi Belajar (Menit) *", null, durasiBox, lblInfoDurasi);
-        sec3.add(grid3, BorderLayout.CENTER);
+        JPanel g3 = buatGrid();
+        tambahField(g3, 0, 0, 1, "Tanggal (YYYY-MM-DD) *", null,
+                bungkusPreset(txtTanggal, btnHariIni, btnBesok, btnPlus7Hari), lblInfoTanggal);
+        tambahField(g3, 1, 0, 1, "Waktu Tenggat (HH:mm) *", null,
+                bungkusPreset(txtWaktuTenggat, btnJam2359, btnJam1700, btnJamPlus1), lblInfoWaktu);
+        tambahField(g3, 0, 1, 2, "Durasi Belajar (Menit) *", null,
+                bungkusPreset(txtDurasi, chipsDurasi.toArray(new JComponent[0])), lblInfoDurasi);
+        sections.add(buatBagian("3", "Jadwal, Tenggat Waktu & Durasi", "Gunakan tombol cepat atau isi manual.", g3));
+        sections.add(Box.createVerticalStrut(10));
 
-        // === BAGIAN 4: CATATAN KHUSUS ===
-        JPanel sec4 = buatPanelBagian(
-                "4", "Catatan Khusus", "Opsional — tuliskan referensi materi, alat praktikum, atau target tugas/quiz."
-        );
-        JPanel grid4 = new JPanel(new GridBagLayout());
-        grid4.setOpaque(false);
-        GridBagConstraints g4 = buatGbcDasar();
-        tambahField(grid4, g4, 0, 0, 2, "Catatan Khusus (Opsional)", lblCountCatatan, txtCatatanKhusus, lblHintCatatan);
-        sec4.add(grid4, BorderLayout.CENTER);
+        // Bagian 4: Catatan
+        JPanel g4 = buatGrid();
+        tambahField(g4, 0, 0, 2, "Catatan Khusus (Opsional)", lblCountCatatan, txtCatatanKhusus, lblHintCatatan);
+        sections.add(buatBagian("4", "Catatan Khusus", "Referensi materi, alat lab, atau target tugas/quiz.", g4));
+        card.add(sections, BorderLayout.CENTER);
 
-        formSections.add(sec1);
-        formSections.add(Box.createVerticalStrut(10));
-        formSections.add(sec2);
-        formSections.add(Box.createVerticalStrut(10));
-        formSections.add(sec3);
-        formSections.add(Box.createVerticalStrut(10));
-        formSections.add(sec4);
-
-        card.add(formSections, BorderLayout.CENTER);
-
-        // Bagian bawah: garis pemisah + keterangan wajib + tombol aksi
+        // Footer tombol aksi
         JPanel footer = new JPanel(new BorderLayout(10, 0));
         footer.setOpaque(false);
         footer.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, StudyMateTheme.BORDER_SOFT),
-                BorderFactory.createEmptyBorder(14, 0, 0, 0)
-        ));
-
-        JPanel panelTombol = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        panelTombol.setOpaque(false);
-
+                BorderFactory.createEmptyBorder(14, 0, 0, 0)));
+        JPanel tombolPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        tombolPanel.setOpaque(false);
         btnReset = new StudyMateTheme.ModernButton("Reset Form", StudyMateTheme.ButtonVariant.SECONDARY);
         btnUpdate = new StudyMateTheme.ModernButton("Simpan Perubahan", StudyMateTheme.ButtonVariant.SUCCESS);
         btnSimpan = new StudyMateTheme.ModernButton("Tambah Sesi", StudyMateTheme.ButtonVariant.PRIMARY);
+        tombolPanel.add(btnReset);
+        tombolPanel.add(btnUpdate);
+        tombolPanel.add(btnSimpan);
 
-        panelTombol.add(btnReset);
-        panelTombol.add(btnUpdate);
-        panelTombol.add(btnSimpan);
-
-        JLabel lblWajib = new JLabel("* Field wajib diisi sebelum menyimpan");
-        lblWajib.setFont(StudyMateTheme.FONT_CAPTION);
-        lblWajib.setForeground(StudyMateTheme.TEXT_MUTED);
-
-        footer.add(lblWajib, BorderLayout.WEST);
-        footer.add(panelTombol, BorderLayout.EAST);
-
+        footer.add(buatCaption("* Field wajib diisi sebelum menyimpan"), BorderLayout.WEST);
+        footer.add(tombolPanel, BorderLayout.EAST);
         card.add(footer, BorderLayout.SOUTH);
 
-        // Daftarkan listener validasi inline & pratinjau langsung
-        pasangListenerInteraktif();
-
-        // Event tombol aksi
+        pasangListener();
         btnSimpan.addActionListener(e -> prosesSimpan(SimpanSesiRunnable.ModeAksi.TAMBAH));
         btnUpdate.addActionListener(e -> prosesSimpan(SimpanSesiRunnable.ModeAksi.UPDATE));
         btnReset.addActionListener(e -> {
             resetForm();
             tampilkanStatus(StudyMateTheme.BannerType.INFO, "Form berhasil dikosongkan dan kembali ke mode tambah sesi.");
         });
-
         return card;
     }
 
-    private void pasangListenerInteraktif() {
-        cmbJenisSesi.addActionListener(e -> {
-            perbaruiHintCatatan();
-            perbaruiPratinjauRingkasan();
-        });
-        cmbStatus.addActionListener(e -> perbaruiPratinjauRingkasan());
+    private void pasangListener() {
+        cmbJenisSesi.addActionListener(e -> { perbaruiHintCatatan(); perbaruiPratinjau(); });
+        cmbStatus.addActionListener(e -> perbaruiPratinjau());
 
-        pasangDocumentListener(txtMataKuliah, () -> {
-            if (!sedangResetProgramatik) {
-                sentuhMataKuliah = true;
-            }
-            validasiFieldMataKuliah(sentuhMataKuliah);
-            perbaruiPratinjauRingkasan();
-        });
-        pasangDocumentListener(txtTopik, () -> {
-            if (!sedangResetProgramatik) {
-                sentuhTopik = true;
-            }
-            validasiFieldTopik(sentuhTopik);
-            perbaruiPratinjauRingkasan();
-        });
-        pasangDocumentListener(txtTanggal, () -> {
-            if (!sedangResetProgramatik) {
-                sentuhTanggal = true;
-            }
-            validasiFieldTanggal(sentuhTanggal);
-            perbaruiHighlightPreset();
-            perbaruiPratinjauRingkasan();
-        });
-        pasangDocumentListener(txtWaktuTenggat, () -> {
-            if (!sedangResetProgramatik) {
-                sentuhWaktu = true;
-            }
-            validasiFieldWaktu(sentuhWaktu);
-            perbaruiHighlightPreset();
-            perbaruiPratinjauRingkasan();
-        });
-        pasangDocumentListener(txtDurasi, () -> {
-            if (!sedangResetProgramatik) {
-                sentuhDurasi = true;
-            }
-            validasiFieldDurasi(sentuhDurasi);
-            perbaruiHighlightPreset();
-            perbaruiPratinjauRingkasan();
-        });
-        pasangDocumentListener(txtCatatanKhusus, () -> {
-            if (!sedangResetProgramatik) {
-                sentuhCatatan = true;
-            }
-            validasiFieldCatatan(sentuhCatatan);
-            perbaruiPratinjauRingkasan();
-        });
+        ikatField(txtMataKuliah, 0, () -> validasiTeks(txtMataKuliah, lblInfoMataKuliah, lblCountMataKuliah, "Mata Kuliah", 100, true, sentuh[0]), false);
+        ikatField(txtTopik, 1, () -> validasiTeks(txtTopik, lblInfoTopik, lblCountTopik, "Topik Belajar", 150, true, sentuh[1]), false);
+        ikatField(txtTanggal, 2, () -> validasiTanggal(sentuh[2]), true);
+        ikatField(txtWaktuTenggat, 3, () -> validasiWaktu(sentuh[3]), true);
+        ikatField(txtDurasi, 4, () -> validasiDurasi(sentuh[4]), true);
+        ikatField(txtCatatanKhusus, 5, () -> validasiCatatan(), false);
+    }
 
-        // Validasi ulang ketika user berpindah fokus dari field wajib
-        txtMataKuliah.addFocusListener(new FocusAdapter() {
-            @Override
-            public void focusLost(FocusEvent e) {
-                sentuhMataKuliah = true;
-                validasiFieldMataKuliah(true);
-            }
+    private void ikatField(JTextField field, int idx, Runnable validator, boolean updatePreset) {
+        StudyMateTheme.onTextChange(field, () -> {
+            if (!sedangReset) sentuh[idx] = true;
+            validator.run();
+            if (updatePreset) perbaruiHighlightPreset();
+            perbaruiPratinjau();
         });
-        txtTopik.addFocusListener(new FocusAdapter() {
+        field.addFocusListener(new FocusAdapter() {
             @Override
             public void focusLost(FocusEvent e) {
-                sentuhTopik = true;
-                validasiFieldTopik(true);
-            }
-        });
-        txtTanggal.addFocusListener(new FocusAdapter() {
-            @Override
-            public void focusLost(FocusEvent e) {
-                sentuhTanggal = true;
-                validasiFieldTanggal(true);
-            }
-        });
-        txtWaktuTenggat.addFocusListener(new FocusAdapter() {
-            @Override
-            public void focusLost(FocusEvent e) {
-                sentuhWaktu = true;
-                validasiFieldWaktu(true);
-            }
-        });
-        txtDurasi.addFocusListener(new FocusAdapter() {
-            @Override
-            public void focusLost(FocusEvent e) {
-                sentuhDurasi = true;
-                validasiFieldDurasi(true);
+                sentuh[idx] = true;
+                validator.run();
             }
         });
     }
 
-    private void pasangDocumentListener(JTextField field, Runnable aksi) {
-        field.getDocument().addDocumentListener(new DocumentListener() {
-            @Override
-            public void insertUpdate(DocumentEvent e) {
-                aksi.run();
-            }
-
-            @Override
-            public void removeUpdate(DocumentEvent e) {
-                aksi.run();
-            }
-
-            @Override
-            public void changedUpdate(DocumentEvent e) {
-                aksi.run();
-            }
-        });
-    }
-
-    private void terapkanTanggalCepat(LocalDate target) {
-        sentuhTanggal = true;
-        txtTanggal.setText(target.toString());
-        validasiFieldTanggal(true);
+    private void setTanggal(LocalDate t) {
+        sentuh[2] = true;
+        txtTanggal.setText(t.toString());
+        validasiTanggal(true);
         perbaruiHighlightPreset();
-        perbaruiPratinjauRingkasan();
+        perbaruiPratinjau();
     }
 
-    private void terapkanWaktuCepat(LocalTime target, boolean ubahTanggalHariIni) {
-        sentuhWaktu = true;
-        if (ubahTanggalHariIni) {
-            sentuhTanggal = true;
-            txtTanggal.setText(LocalDate.now().toString());
-        }
-        txtWaktuTenggat.setText(target.format(WaktuTenggatUtil.FORMAT_JAM_MENIT));
-        validasiFieldWaktu(true);
+    private void setWaktu(LocalTime w) {
+        sentuh[3] = true;
+        txtWaktuTenggat.setText(w.format(WaktuTenggatUtil.FORMAT_JAM_MENIT));
+        validasiWaktu(true);
         perbaruiHighlightPreset();
-        perbaruiPratinjauRingkasan();
-    }
-
-    private void terapkanTenggatRelatifJam(int tambahJam) {
-        LocalDateTime target = LocalDateTime.now().plusHours(tambahJam).withSecond(0).withNano(0);
-        sentuhTanggal = true;
-        sentuhWaktu = true;
-        txtTanggal.setText(target.toLocalDate().toString());
-        txtWaktuTenggat.setText(target.toLocalTime().format(WaktuTenggatUtil.FORMAT_JAM_MENIT));
-        validasiFieldTanggal(true);
-        validasiFieldWaktu(true);
-        perbaruiHighlightPreset();
-        perbaruiPratinjauRingkasan();
+        perbaruiPratinjau();
     }
 
     private void perbaruiHighlightPreset() {
@@ -521,90 +277,38 @@ public class PanelFormSesi extends JPanel {
         String jam = txtWaktuTenggat.getText().trim();
         btnJam2359.setSelectedChip("23:59".equals(jam));
         btnJam1700.setSelectedChip("17:00".equals(jam));
-        btnJamPlus1.setSelectedChip(false);
 
         int durasiVal = -1;
-        try {
-            durasiVal = Integer.parseInt(txtDurasi.getText().trim());
-        } catch (NumberFormatException ignored) {
-        }
-        for (Map.Entry<Integer, StudyMateTheme.ModernButton> entry : chipDurasiMap.entrySet()) {
-            entry.getValue().setSelectedChip(entry.getKey() == durasiVal);
+        try { durasiVal = Integer.parseInt(txtDurasi.getText().trim()); } catch (NumberFormatException ignored) {}
+        for (Map.Entry<Integer, StudyMateTheme.ModernButton> e : chipDurasiMap.entrySet()) {
+            e.getValue().setSelectedChip(e.getKey() == durasiVal);
         }
     }
 
-    private JPanel buatPanelBagian(String nomor, String judul, String subjudul) {
-        StudyMateTheme.RoundedPanel box = new StudyMateTheme.RoundedPanel(12, StudyMateTheme.BG_SUBTLE, StudyMateTheme.BORDER_SOFT);
-        box.setLayout(new BorderLayout(0, 10));
-        box.setBorder(BorderFactory.createEmptyBorder(11, 14, 11, 14));
-        box.setAlignmentX(LEFT_ALIGNMENT);
-        box.add(StudyMateTheme.buatHeaderBagianForm(nomor, judul, subjudul), BorderLayout.NORTH);
-        return box;
-    }
-
-    private GridBagConstraints buatGbcDasar() {
-        GridBagConstraints gbc = new GridBagConstraints();
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        gbc.anchor = GridBagConstraints.NORTHWEST;
-        return gbc;
-    }
-
-    private JLabel buatLabelHelper(String teks) {
-        JLabel lbl = new JLabel(teks);
-        lbl.setFont(StudyMateTheme.FONT_CAPTION);
-        lbl.setForeground(StudyMateTheme.TEXT_MUTED);
-        return lbl;
-    }
-
-    private JLabel buatLabelCounter(String teks) {
-        JLabel lbl = new JLabel(teks);
-        lbl.setFont(StudyMateTheme.FONT_CAPTION);
-        lbl.setForeground(StudyMateTheme.TEXT_MUTED);
-        return lbl;
-    }
-
-    // Membangun panel kanan berisi pratinjau ringkasan sesi sebelum disimpan & panduan jenis sesi
     private JPanel buatPanelSamping() {
-        JPanel sidePanel = new JPanel();
-        sidePanel.setOpaque(false);
-        sidePanel.setLayout(new BoxLayout(sidePanel, BoxLayout.Y_AXIS));
+        JPanel side = new JPanel();
+        side.setOpaque(false);
+        side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
 
-        // Kartu 1: Pratinjau Ringkasan Sesi (Real-time)
+        // Kartu 1: Pratinjau Ringkasan Sesi
         StudyMateTheme.RoundedPanel previewCard = new StudyMateTheme.RoundedPanel();
         previewCard.setLayout(new BorderLayout(0, 12));
         previewCard.setBorder(BorderFactory.createEmptyBorder(18, 20, 18, 20));
         previewCard.setAlignmentX(LEFT_ALIGNMENT);
 
-        JPanel previewHead = new JPanel(new BorderLayout(8, 0));
-        previewHead.setOpaque(false);
-        JPanel headText = new JPanel();
-        headText.setOpaque(false);
-        headText.setLayout(new BoxLayout(headText, BoxLayout.Y_AXIS));
-        JLabel lblJudulPreview = new JLabel("Pratinjau Ringkasan Sesi");
-        lblJudulPreview.setFont(StudyMateTheme.FONT_SECTION_TITLE);
-        lblJudulPreview.setForeground(StudyMateTheme.TEXT_PRIMARY);
-        JLabel lblSubPreview = new JLabel("Tinjau detail sebelum disimpan.");
-        lblSubPreview.setFont(StudyMateTheme.FONT_CAPTION);
-        lblSubPreview.setForeground(StudyMateTheme.TEXT_MUTED);
-        headText.add(lblJudulPreview);
-        headText.add(Box.createVerticalStrut(2));
-        headText.add(lblSubPreview);
-
+        JPanel head = new JPanel(new BorderLayout(8, 0));
+        head.setOpaque(false);
+        JLabel lblJudulP = new JLabel("Pratinjau Ringkasan Sesi");
+        lblJudulP.setFont(StudyMateTheme.FONT_SECTION_TITLE);
+        lblJudulP.setForeground(StudyMateTheme.TEXT_PRIMARY);
         badgePreviewSiap = new StudyMateTheme.PillBadge("LENGKAPI FORM", StudyMateTheme.WARNING_SOFT, StudyMateTheme.WARNING_TEXT);
-        JPanel siapWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        siapWrap.setOpaque(false);
-        siapWrap.add(badgePreviewSiap);
+        head.add(lblJudulP, BorderLayout.CENTER);
+        head.add(badgePreviewSiap, BorderLayout.EAST);
 
-        previewHead.add(headText, BorderLayout.CENTER);
-        previewHead.add(siapWrap, BorderLayout.EAST);
-
-        // Kotak ringkasan headline mata kuliah & topik
-        StudyMateTheme.RoundedPanel heroPreview = new StudyMateTheme.RoundedPanel(
-                10, StudyMateTheme.BG_SUBTLE, StudyMateTheme.BORDER_SOFT
-        );
-        heroPreview.setLayout(new BoxLayout(heroPreview, BoxLayout.Y_AXIS));
-        heroPreview.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
-        heroPreview.setAlignmentX(LEFT_ALIGNMENT);
+        StudyMateTheme.RoundedPanel hero = new StudyMateTheme.RoundedPanel(10, StudyMateTheme.BG_SUBTLE, StudyMateTheme.BORDER_SOFT);
+        hero.setLayout(new BoxLayout(hero, BoxLayout.Y_AXIS));
+        hero.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
+        hero.setAlignmentX(LEFT_ALIGNMENT);
 
         JPanel badgeRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         badgeRow.setOpaque(false);
@@ -614,322 +318,237 @@ public class PanelFormSesi extends JPanel {
         badgeRow.add(badgePreviewJenis);
         badgeRow.add(badgePreviewStatus);
 
-        lblPreviewMatkul = new JLabel("Mata kuliah belum diisi");
-        lblPreviewMatkul.setFont(StudyMateTheme.FONT_CAPTION);
-        lblPreviewMatkul.setForeground(StudyMateTheme.TEXT_MUTED);
+        lblPreviewMatkul = buatCaption("Mata kuliah belum diisi");
         lblPreviewMatkul.setAlignmentX(LEFT_ALIGNMENT);
-
         lblPreviewTopik = new JLabel("Topik belajar belum diisi");
         lblPreviewTopik.setFont(StudyMateTheme.FONT_SUBSECTION);
         lblPreviewTopik.setForeground(StudyMateTheme.TEXT_SECONDARY);
         lblPreviewTopik.setAlignmentX(LEFT_ALIGNMENT);
 
-        heroPreview.add(badgeRow);
-        heroPreview.add(Box.createVerticalStrut(8));
-        heroPreview.add(lblPreviewMatkul);
-        heroPreview.add(Box.createVerticalStrut(2));
-        heroPreview.add(lblPreviewTopik);
+        hero.add(badgeRow);
+        hero.add(Box.createVerticalStrut(8));
+        hero.add(lblPreviewMatkul);
+        hero.add(Box.createVerticalStrut(2));
+        hero.add(lblPreviewTopik);
 
-        JPanel previewBody = new JPanel();
-        previewBody.setOpaque(false);
-        previewBody.setLayout(new BoxLayout(previewBody, BoxLayout.Y_AXIS));
-        previewBody.add(heroPreview);
-        previewBody.add(Box.createVerticalStrut(10));
+        JPanel body = new JPanel();
+        body.setOpaque(false);
+        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+        body.add(hero);
+        body.add(Box.createVerticalStrut(10));
 
-        lblPreviewTenggat = buatBarisPreview(previewBody, "Tenggat Waktu", LocalDate.now() + " • 23:59");
-        lblPreviewStatusWaktu = buatBarisPreview(previewBody, "Estimasi Waktu", "-");
-        lblPreviewDurasi = buatBarisPreview(previewBody, "Durasi Belajar", "60 mnt (1 jam)");
-        lblPreviewBobot = buatBarisPreview(previewBody, "Bobot Polimorfik", "1.00x / jam");
-        lblPreviewBeban = buatBarisPreview(previewBody, "Estimasi Beban", "1.00 poin");
+        lblPreviewTenggat = StudyMateTheme.buatBarisInfo(body, "Tenggat Waktu", LocalDate.now() + " • 23:59");
+        lblPreviewStatusWaktu = StudyMateTheme.buatBarisInfo(body, "Estimasi Waktu", "-");
+        lblPreviewDurasi = StudyMateTheme.buatBarisInfo(body, "Durasi Belajar", "60 mnt (1 jam)");
+        lblPreviewBobot = StudyMateTheme.buatBarisInfo(body, "Bobot Polimorfik", "1.00x / jam");
+        lblPreviewBeban = StudyMateTheme.buatBarisInfo(body, "Estimasi Beban", "1.00 poin");
         lblPreviewBeban.setForeground(StudyMateTheme.PRIMARY);
         lblPreviewBeban.setFont(StudyMateTheme.FONT_SECTION_TITLE);
-        lblPreviewDetail = buatBarisPreview(previewBody, "Label Detail", "Materi Teori");
+        lblPreviewDetail = StudyMateTheme.buatBarisInfo(body, "Label Detail", "Materi Teori");
 
-        previewCard.add(previewHead, BorderLayout.NORTH);
-        previewCard.add(previewBody, BorderLayout.CENTER);
+        previewCard.add(head, BorderLayout.NORTH);
+        previewCard.add(body, BorderLayout.CENTER);
 
-        // Kartu 2: Panduan 5 Jenis Sesi
+        // Kartu 2: Panduan Jenis Sesi
         StudyMateTheme.RoundedPanel guideCard = new StudyMateTheme.RoundedPanel();
         guideCard.setLayout(new BorderLayout(0, 10));
         guideCard.setBorder(BorderFactory.createEmptyBorder(18, 20, 18, 20));
         guideCard.setAlignmentX(LEFT_ALIGNMENT);
+        JLabel lblJudulG = new JLabel("Panduan Jenis Sesi & Bobot");
+        lblJudulG.setFont(StudyMateTheme.FONT_SECTION_TITLE);
+        lblJudulG.setForeground(StudyMateTheme.TEXT_PRIMARY);
 
-        JLabel lblJudulGuide = new JLabel("Panduan Jenis Sesi & Bobot");
-        lblJudulGuide.setFont(StudyMateTheme.FONT_SECTION_TITLE);
-        lblJudulGuide.setForeground(StudyMateTheme.TEXT_PRIMARY);
-
-        JPanel daftarGuide = new JPanel();
-        daftarGuide.setOpaque(false);
-        daftarGuide.setLayout(new BoxLayout(daftarGuide, BoxLayout.Y_AXIS));
-
+        JPanel listG = new JPanel();
+        listG.setOpaque(false);
+        listG.setLayout(new BoxLayout(listG, BoxLayout.Y_AXIS));
         for (JenisSesi js : JenisSesi.values()) {
-            daftarGuide.add(buatBarisPanduanJenis(js));
-            daftarGuide.add(Box.createVerticalStrut(8));
+            JPanel row = new JPanel(new BorderLayout(8, 2));
+            row.setOpaque(false);
+            row.setAlignmentX(LEFT_ALIGNMENT);
+            JLabel lblN = new JLabel(js.getLabelTampil() + " (" + String.format("%.2fx", js.getBobot()) + ")",
+                    new StudyMateTheme.DotIcon(StudyMateTheme.colorForJenisSesi(js.getKode()), 9), SwingConstants.LEFT);
+            lblN.setFont(StudyMateTheme.FONT_LABEL);
+            lblN.setForeground(StudyMateTheme.TEXT_PRIMARY);
+            lblN.setIconTextGap(8);
+            JLabel lblD = new JLabel("<html><body style='width:230px; color:#64748B;'>"
+                    + StudyMateTheme.escapeHtml(js.getDeskripsiSingkat()) + "</body></html>");
+            lblD.setFont(StudyMateTheme.FONT_CAPTION);
+            lblD.setBorder(BorderFactory.createEmptyBorder(0, 17, 0, 0));
+            row.add(lblN, BorderLayout.NORTH);
+            row.add(lblD, BorderLayout.CENTER);
+            listG.add(row);
+            listG.add(Box.createVerticalStrut(7));
         }
+        guideCard.add(lblJudulG, BorderLayout.NORTH);
+        guideCard.add(listG, BorderLayout.CENTER);
 
-        JLabel lblTips = new JLabel(
-                "<html><body style='width:240px; color:#64748B;'>"
-                + "<b>Tips:</b> Sesi berstatus <b>BELUM</b> akan menjalankan timer hitung mundur & overtime <code>+</code> otomatis di halaman <b>Pantau Progres</b>."
-                + "</body></html>"
-        );
-        lblTips.setFont(StudyMateTheme.FONT_CAPTION);
-        lblTips.setAlignmentX(LEFT_ALIGNMENT);
-        daftarGuide.add(Box.createVerticalStrut(4));
-        daftarGuide.add(lblTips);
-
-        guideCard.add(lblJudulGuide, BorderLayout.NORTH);
-        guideCard.add(daftarGuide, BorderLayout.CENTER);
-
-        sidePanel.add(previewCard);
-        sidePanel.add(Box.createVerticalStrut(16));
-        sidePanel.add(guideCard);
-        sidePanel.add(Box.createVerticalGlue());
-        return sidePanel;
+        side.add(previewCard);
+        side.add(Box.createVerticalStrut(14));
+        side.add(guideCard);
+        side.add(Box.createVerticalGlue());
+        return side;
     }
 
-    private JPanel buatBarisPanduanJenis(JenisSesi js) {
-        JPanel row = new JPanel(new BorderLayout(8, 2));
+    // === HELPER LAYOUT RINGKAS ===
+
+    private JPanel buatGrid() {
+        JPanel p = new JPanel(new GridBagLayout());
+        p.setOpaque(false);
+        return p;
+    }
+
+    private JPanel buatBagian(String no, String judul, String sub, JPanel isi) {
+        StudyMateTheme.RoundedPanel box = new StudyMateTheme.RoundedPanel(12, StudyMateTheme.BG_SUBTLE, StudyMateTheme.BORDER_SOFT);
+        box.setLayout(new BorderLayout(0, 10));
+        box.setBorder(BorderFactory.createEmptyBorder(11, 14, 11, 14));
+        box.setAlignmentX(LEFT_ALIGNMENT);
+        box.add(StudyMateTheme.buatHeaderBagianForm(no, judul, sub), BorderLayout.NORTH);
+        box.add(isi, BorderLayout.CENTER);
+        return box;
+    }
+
+    private StudyMateTheme.ModernButton buatChip(String teks, Runnable aksi) {
+        StudyMateTheme.ModernButton b = new StudyMateTheme.ModernButton(teks, StudyMateTheme.ButtonVariant.CHIP);
+        b.addActionListener(e -> aksi.run());
+        return b;
+    }
+
+    private JPanel bungkusPreset(JComponent field, JComponent... chips) {
+        JPanel box = new JPanel(new BorderLayout(0, 6));
+        box.setOpaque(false);
+        box.add(field, BorderLayout.CENTER);
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         row.setOpaque(false);
-        row.setAlignmentX(LEFT_ALIGNMENT);
-
-        JLabel lblNama = new JLabel(
-                js.getLabelTampil() + " (" + String.format("%.2fx", js.getBobot()) + ")",
-                new StudyMateTheme.DotIcon(StudyMateTheme.colorForJenisSesi(js.getKode()), 9),
-                SwingConstants.LEFT
-        );
-        lblNama.setFont(StudyMateTheme.FONT_LABEL);
-        lblNama.setForeground(StudyMateTheme.TEXT_PRIMARY);
-        lblNama.setIconTextGap(8);
-
-        JLabel lblDesc = new JLabel("<html><body style='width:235px; color:#64748B;'>"
-                + StudyMateTheme.escapeHtml(js.getDeskripsiSingkat()) + "</body></html>");
-        lblDesc.setFont(StudyMateTheme.FONT_CAPTION);
-        lblDesc.setBorder(BorderFactory.createEmptyBorder(0, 17, 0, 0));
-
-        row.add(lblNama, BorderLayout.NORTH);
-        row.add(lblDesc, BorderLayout.CENTER);
-        return row;
+        for (JComponent c : chips) row.add(c);
+        box.add(row, BorderLayout.SOUTH);
+        return box;
     }
 
-    private JLabel buatBarisPreview(JPanel container, String label, String initialValue) {
-        JPanel row = new JPanel(new BorderLayout(8, 0));
-        row.setOpaque(false);
-        row.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(241, 245, 249)),
-                BorderFactory.createEmptyBorder(6, 0, 6, 0)
-        ));
-        row.setAlignmentX(LEFT_ALIGNMENT);
-
-        JLabel lblKiri = new JLabel(label);
-        lblKiri.setFont(StudyMateTheme.FONT_CAPTION);
-        lblKiri.setForeground(StudyMateTheme.TEXT_MUTED);
-
-        JLabel lblKanan = new JLabel(initialValue);
-        lblKanan.setFont(StudyMateTheme.FONT_BODY_BOLD);
-        lblKanan.setForeground(StudyMateTheme.TEXT_PRIMARY);
-        lblKanan.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 2));
-
-        row.add(lblKiri, BorderLayout.WEST);
-        row.add(lblKanan, BorderLayout.EAST);
-        container.add(row);
-        return lblKanan;
+    private JLabel buatCaption(String teks) {
+        JLabel lbl = new JLabel(teks);
+        lbl.setFont(StudyMateTheme.FONT_CAPTION);
+        lbl.setForeground(StudyMateTheme.TEXT_MUTED);
+        return lbl;
     }
 
-    // Method pembantu untuk menaruh pasangan label + counter, komponen input, dan label helper/validasi inline
-    private void tambahField(JPanel panel, GridBagConstraints gbc, int col, int row, int colSpan,
-                             String labelText, JLabel counterLabel, Component comp, JLabel helperLabel) {
-        JPanel fieldBlock = new JPanel(new BorderLayout(0, 5));
-        fieldBlock.setOpaque(false);
-
+    private void tambahField(JPanel panel, int col, int row, int span,
+                             String labelText, JLabel counter, Component comp, JLabel helper) {
+        JPanel block = new JPanel(new BorderLayout(0, 5));
+        block.setOpaque(false);
         JPanel labelRow = new JPanel(new BorderLayout(8, 0));
         labelRow.setOpaque(false);
         JLabel lbl = new JLabel(labelText);
         lbl.setFont(StudyMateTheme.FONT_LABEL);
         lbl.setForeground(StudyMateTheme.TEXT_PRIMARY);
         labelRow.add(lbl, BorderLayout.WEST);
-        if (counterLabel != null) {
-            labelRow.add(counterLabel, BorderLayout.EAST);
-        }
+        if (counter != null) labelRow.add(counter, BorderLayout.EAST);
+        block.add(labelRow, BorderLayout.NORTH);
+        block.add(comp, BorderLayout.CENTER);
+        if (helper != null) block.add(helper, BorderLayout.SOUTH);
 
-        fieldBlock.add(labelRow, BorderLayout.NORTH);
-        fieldBlock.add(comp, BorderLayout.CENTER);
-
-        if (helperLabel != null) {
-            fieldBlock.add(helperLabel, BorderLayout.SOUTH);
-        }
-
-        gbc.gridx = col;
-        gbc.gridy = row;
-        gbc.gridwidth = colSpan;
-        gbc.weightx = (colSpan == 2) ? 1.0 : 0.5;
-        gbc.weighty = 0.0;
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.anchor = GridBagConstraints.NORTHWEST;
+        gbc.gridx = col; gbc.gridy = row; gbc.gridwidth = span;
+        gbc.weightx = (span == 2) ? 1.0 : 0.5;
         gbc.insets = new Insets(0, col == 0 ? 0 : 14, 10, 0);
-        panel.add(fieldBlock, gbc);
+        panel.add(block, gbc);
     }
 
-    // Menyesuaikan petunjuk catatan khusus berdasarkan pilihan jenis sesi (termasuk TUGAS & QUIZ)
+    // === VALIDASI INLINE ===
+
     private void perbaruiHintCatatan() {
-        String jenis = (String) cmbJenisSesi.getSelectedItem();
-        JenisSesi js = JenisSesi.fromDatabase(jenis);
+        JenisSesi js = JenisSesi.fromDatabase((String) cmbJenisSesi.getSelectedItem());
         if (!txtCatatanKhusus.isErrorState()) {
             lblHintCatatan.setText("Petunjuk: " + js.getPetunjukCatatan());
             lblHintCatatan.setForeground(StudyMateTheme.TEXT_MUTED);
         }
     }
 
-    // === VALIDASI INLINE PER FIELD ===
-
-    private boolean validasiFieldMataKuliah(boolean tampilkanError) {
-        String teks = txtMataKuliah.getText().trim();
+    private boolean validasiTeks(StudyMateTheme.ModernTextField field, JLabel info, JLabel count,
+                                 String nama, int maks, boolean wajib, boolean showErr) {
+        String teks = field.getText().trim();
         int len = teks.length();
-        lblCountMataKuliah.setText(len + "/100");
-        lblCountMataKuliah.setForeground(len > 100 ? StudyMateTheme.DANGER : StudyMateTheme.TEXT_MUTED);
+        count.setText(len + "/" + maks);
+        count.setForeground(len > maks ? StudyMateTheme.DANGER : StudyMateTheme.TEXT_MUTED);
 
-        if (teks.isEmpty()) {
-            if (tampilkanError) {
-                txtMataKuliah.setErrorState(true);
-                lblInfoMataKuliah.setText("Mata Kuliah wajib diisi.");
-                lblInfoMataKuliah.setForeground(StudyMateTheme.DANGER);
-            } else {
-                txtMataKuliah.setErrorState(false);
-                lblInfoMataKuliah.setText("Wajib diisi • maksimal 100 karakter");
-                lblInfoMataKuliah.setForeground(StudyMateTheme.TEXT_MUTED);
-            }
+        if (wajib && teks.isEmpty()) {
+            field.setErrorState(showErr);
+            info.setText(showErr ? (nama + " wajib diisi.") : ("Wajib diisi • maksimal " + maks + " karakter"));
+            info.setForeground(showErr ? StudyMateTheme.DANGER : StudyMateTheme.TEXT_MUTED);
             return false;
         }
-        if (len > 100) {
-            txtMataKuliah.setErrorState(true);
-            lblInfoMataKuliah.setText("Maksimal 100 karakter (kelebihan " + (len - 100) + " karakter).");
-            lblInfoMataKuliah.setForeground(StudyMateTheme.DANGER);
+        if (len > maks) {
+            field.setErrorState(true);
+            info.setText("Maksimal " + maks + " karakter (kelebihan " + (len - maks) + ").");
+            info.setForeground(StudyMateTheme.DANGER);
             return false;
         }
-        txtMataKuliah.setErrorState(false);
-        lblInfoMataKuliah.setText("Valid • " + len + " karakter");
-        lblInfoMataKuliah.setForeground(StudyMateTheme.SUCCESS_TEXT);
+        field.setErrorState(false);
+        info.setText("Valid • " + len + " karakter");
+        info.setForeground(StudyMateTheme.SUCCESS_TEXT);
         return true;
     }
 
-    private boolean validasiFieldTopik(boolean tampilkanError) {
-        String teks = txtTopik.getText().trim();
-        int len = teks.length();
-        lblCountTopik.setText(len + "/150");
-        lblCountTopik.setForeground(len > 150 ? StudyMateTheme.DANGER : StudyMateTheme.TEXT_MUTED);
-
-        if (teks.isEmpty()) {
-            if (tampilkanError) {
-                txtTopik.setErrorState(true);
-                lblInfoTopik.setText("Topik Belajar wajib diisi.");
-                lblInfoTopik.setForeground(StudyMateTheme.DANGER);
-            } else {
-                txtTopik.setErrorState(false);
-                lblInfoTopik.setText("Wajib diisi • maksimal 150 karakter");
-                lblInfoTopik.setForeground(StudyMateTheme.TEXT_MUTED);
-            }
-            return false;
-        }
-        if (len > 150) {
-            txtTopik.setErrorState(true);
-            lblInfoTopik.setText("Maksimal 150 karakter (kelebihan " + (len - 150) + " karakter).");
-            lblInfoTopik.setForeground(StudyMateTheme.DANGER);
-            return false;
-        }
-        txtTopik.setErrorState(false);
-        lblInfoTopik.setText("Valid • " + len + " karakter");
-        lblInfoTopik.setForeground(StudyMateTheme.SUCCESS_TEXT);
-        return true;
-    }
-
-    private boolean validasiFieldTanggal(boolean tampilkanError) {
+    private boolean validasiTanggal(boolean showErr) {
         String raw = txtTanggal.getText().trim();
         try {
             LocalDate.parse(raw);
             txtTanggal.setErrorState(false);
             lblInfoTanggal.setText("Format tanggal valid (" + raw + ")");
-            lblInfoTanggal.setForeground(tampilkanError ? StudyMateTheme.SUCCESS_TEXT : StudyMateTheme.TEXT_MUTED);
+            lblInfoTanggal.setForeground(showErr ? StudyMateTheme.SUCCESS_TEXT : StudyMateTheme.TEXT_MUTED);
             return true;
         } catch (DateTimeParseException ex) {
-            if (tampilkanError) {
-                txtTanggal.setErrorState(true);
-                lblInfoTanggal.setText("Format tidak valid — gunakan YYYY-MM-DD (cth: " + LocalDate.now() + ")");
-                lblInfoTanggal.setForeground(StudyMateTheme.DANGER);
-            } else {
-                txtTanggal.setErrorState(false);
-                lblInfoTanggal.setText("Format standar: YYYY-MM-DD");
-                lblInfoTanggal.setForeground(StudyMateTheme.TEXT_MUTED);
-            }
+            txtTanggal.setErrorState(showErr);
+            lblInfoTanggal.setText(showErr ? "Format tidak valid — gunakan YYYY-MM-DD" : "Format standar: YYYY-MM-DD");
+            lblInfoTanggal.setForeground(showErr ? StudyMateTheme.DANGER : StudyMateTheme.TEXT_MUTED);
             return false;
         }
     }
 
-    private boolean validasiFieldWaktu(boolean tampilkanError) {
-        String raw = txtWaktuTenggat.getText().trim();
+    private boolean validasiWaktu(boolean showErr) {
         try {
-            LocalTime waktu = WaktuTenggatUtil.parseWaktuTenggatStrict(raw);
+            LocalTime w = WaktuTenggatUtil.parseWaktuTenggatStrict(txtWaktuTenggat.getText().trim());
             txtWaktuTenggat.setErrorState(false);
-            lblInfoWaktu.setText("Tenggat pukul " + waktu.format(WaktuTenggatUtil.FORMAT_JAM_MENIT) + " WIB/lokal");
-            lblInfoWaktu.setForeground(tampilkanError ? StudyMateTheme.SUCCESS_TEXT : StudyMateTheme.TEXT_MUTED);
+            lblInfoWaktu.setText("Tenggat pukul " + w.format(WaktuTenggatUtil.FORMAT_JAM_MENIT));
+            lblInfoWaktu.setForeground(showErr ? StudyMateTheme.SUCCESS_TEXT : StudyMateTheme.TEXT_MUTED);
             return true;
         } catch (DateTimeParseException ex) {
-            if (tampilkanError) {
-                txtWaktuTenggat.setErrorState(true);
-                lblInfoWaktu.setText("Format tidak valid — gunakan HH:mm 24 jam (cth: 23:59 atau 14:30)");
-                lblInfoWaktu.setForeground(StudyMateTheme.DANGER);
-            } else {
-                txtWaktuTenggat.setErrorState(false);
-                lblInfoWaktu.setText("Format 24 jam: HH:mm (dipakai untuk countdown & overtime)");
-                lblInfoWaktu.setForeground(StudyMateTheme.TEXT_MUTED);
-            }
+            txtWaktuTenggat.setErrorState(showErr);
+            lblInfoWaktu.setText(showErr ? "Format tidak valid — gunakan HH:mm 24 jam" : "Format 24 jam HH:mm");
+            lblInfoWaktu.setForeground(showErr ? StudyMateTheme.DANGER : StudyMateTheme.TEXT_MUTED);
             return false;
         }
     }
 
-    private boolean validasiFieldDurasi(boolean tampilkanError) {
-        String raw = txtDurasi.getText().trim();
+    private boolean validasiDurasi(boolean showErr) {
         try {
-            int durasi = Integer.parseInt(raw);
-            if (durasi <= 0) {
-                if (tampilkanError) {
-                    txtDurasi.setErrorState(true);
-                    lblInfoDurasi.setText("Durasi harus lebih besar dari 0 menit.");
-                    lblInfoDurasi.setForeground(StudyMateTheme.DANGER);
-                }
-                return false;
-            }
-            if (durasi > 1440) {
-                if (tampilkanError) {
-                    txtDurasi.setErrorState(true);
-                    lblInfoDurasi.setText("Durasi terlalu besar (maksimal 1440 menit / 24 jam per sesi).");
-                    lblInfoDurasi.setForeground(StudyMateTheme.DANGER);
-                }
+            int d = Integer.parseInt(txtDurasi.getText().trim());
+            if (d <= 0 || d > 1440) {
+                txtDurasi.setErrorState(showErr);
+                lblInfoDurasi.setText(d <= 0 ? "Durasi harus > 0 menit." : "Maksimal 1440 menit (24 jam).");
+                lblInfoDurasi.setForeground(showErr ? StudyMateTheme.DANGER : StudyMateTheme.TEXT_MUTED);
                 return false;
             }
             txtDurasi.setErrorState(false);
-            lblInfoDurasi.setText("Setara " + StudyMateTheme.formatDurasiJamMenit(durasi));
-            lblInfoDurasi.setForeground(tampilkanError ? StudyMateTheme.SUCCESS_TEXT : StudyMateTheme.TEXT_MUTED);
+            lblInfoDurasi.setText("Setara " + StudyMateTheme.formatDurasiJamMenit(d));
+            lblInfoDurasi.setForeground(showErr ? StudyMateTheme.SUCCESS_TEXT : StudyMateTheme.TEXT_MUTED);
             return true;
         } catch (NumberFormatException ex) {
-            if (tampilkanError) {
-                txtDurasi.setErrorState(true);
-                lblInfoDurasi.setText("Masukkan angka bulat positif (cth: 25, 45, 60, atau 90).");
-                lblInfoDurasi.setForeground(StudyMateTheme.DANGER);
-            } else {
-                txtDurasi.setErrorState(false);
-                lblInfoDurasi.setText("Angka bulat positif (> 0 menit)");
-                lblInfoDurasi.setForeground(StudyMateTheme.TEXT_MUTED);
-            }
+            txtDurasi.setErrorState(showErr);
+            lblInfoDurasi.setText(showErr ? "Masukkan angka bulat positif (cth: 45, 60)." : "Angka bulat positif (> 0 menit)");
+            lblInfoDurasi.setForeground(showErr ? StudyMateTheme.DANGER : StudyMateTheme.TEXT_MUTED);
             return false;
         }
     }
 
-    private boolean validasiFieldCatatan(boolean tampilkanError) {
-        String teks = txtCatatanKhusus.getText().trim();
-        int len = teks.length();
+    private boolean validasiCatatan() {
+        int len = txtCatatanKhusus.getText().trim().length();
         lblCountCatatan.setText(len + "/150");
         lblCountCatatan.setForeground(len > 150 ? StudyMateTheme.DANGER : StudyMateTheme.TEXT_MUTED);
-
         if (len > 150) {
             txtCatatanKhusus.setErrorState(true);
-            lblHintCatatan.setText("Catatan maksimal 150 karakter (kelebihan " + (len - 150) + " karakter).");
+            lblHintCatatan.setText("Catatan maksimal 150 karakter.");
             lblHintCatatan.setForeground(StudyMateTheme.DANGER);
             return false;
         }
@@ -938,142 +557,75 @@ public class PanelFormSesi extends JPanel {
         return true;
     }
 
-    // Menghitung pratinjau ringkasan sesi & beban belajar secara langsung sebelum disimpan
-    private void perbaruiPratinjauRingkasan() {
-        String matkul = txtMataKuliah.getText() == null ? "" : txtMataKuliah.getText().trim();
-        String topik = txtTopik.getText() == null ? "" : txtTopik.getText().trim();
+    private void perbaruiPratinjau() {
+        String matkul = txtMataKuliah.getText().trim(), topik = txtTopik.getText().trim();
         String jenisKode = (String) cmbJenisSesi.getSelectedItem();
-        String status = (String) cmbStatus.getSelectedItem();
-        String catatan = txtCatatanKhusus.getText() == null ? "" : txtCatatanKhusus.getText().trim();
-
+        boolean isSelesai = "SELESAI".equalsIgnoreCase((String) cmbStatus.getSelectedItem());
         JenisSesi js = JenisSesi.fromDatabase(jenisKode);
 
-        // Badge jenis sesi & status
         badgePreviewJenis.setText(js.getLabelTampil().toUpperCase());
-        badgePreviewJenis.setBadgeColors(
-                StudyMateTheme.softColorForJenisSesi(js.getKode()),
-                StudyMateTheme.textColorForJenisSesi(js.getKode())
-        );
-
-        boolean isSelesai = "SELESAI".equalsIgnoreCase(status);
+        badgePreviewJenis.setBadgeColors(StudyMateTheme.softColorForJenisSesi(js.getKode()), StudyMateTheme.textColorForJenisSesi(js.getKode()));
         badgePreviewStatus.setText(isSelesai ? "SELESAI" : "BELUM");
         badgePreviewStatus.setBadgeColors(
                 isSelesai ? StudyMateTheme.SUCCESS_SOFT : StudyMateTheme.WARNING_SOFT,
-                isSelesai ? StudyMateTheme.SUCCESS_TEXT : StudyMateTheme.WARNING_TEXT
-        );
+                isSelesai ? StudyMateTheme.SUCCESS_TEXT : StudyMateTheme.WARNING_TEXT);
 
-        // Headline Mata Kuliah & Topik
-        if (matkul.isEmpty()) {
-            lblPreviewMatkul.setText("Mata kuliah belum diisi");
-            lblPreviewMatkul.setForeground(StudyMateTheme.TEXT_PLACEHOLDER);
-        } else {
-            lblPreviewMatkul.setText(potongTeks(matkul, 38));
-            lblPreviewMatkul.setForeground(StudyMateTheme.TEXT_SECONDARY);
-        }
+        lblPreviewMatkul.setText(matkul.isEmpty() ? "Mata kuliah belum diisi" : StudyMateTheme.potongTeks(matkul, 38));
+        lblPreviewMatkul.setForeground(matkul.isEmpty() ? StudyMateTheme.TEXT_PLACEHOLDER : StudyMateTheme.TEXT_SECONDARY);
+        lblPreviewTopik.setText(topik.isEmpty() ? "Topik belajar belum diisi" : StudyMateTheme.potongTeks(topik, 36));
+        lblPreviewTopik.setForeground(topik.isEmpty() ? StudyMateTheme.TEXT_PLACEHOLDER : StudyMateTheme.TEXT_PRIMARY);
 
-        if (topik.isEmpty()) {
-            lblPreviewTopik.setText("Topik belajar belum diisi");
-            lblPreviewTopik.setForeground(StudyMateTheme.TEXT_PLACEHOLDER);
-        } else {
-            lblPreviewTopik.setText(potongTeks(topik, 36));
-            lblPreviewTopik.setForeground(StudyMateTheme.TEXT_PRIMARY);
-        }
+        LocalDate tgl = null; LocalTime wkt = null;
+        try { tgl = LocalDate.parse(txtTanggal.getText().trim()); } catch (DateTimeParseException ignored) {}
+        try { wkt = WaktuTenggatUtil.parseWaktuTenggatStrict(txtWaktuTenggat.getText().trim()); } catch (DateTimeParseException ignored) {}
 
-        // Pratinjau tenggat & estimasi waktu realtime
-        LocalDate parsedDate = null;
-        LocalTime parsedTime = null;
-        try {
-            parsedDate = LocalDate.parse(txtTanggal.getText().trim());
-        } catch (DateTimeParseException ignored) {
-        }
-        try {
-            parsedTime = WaktuTenggatUtil.parseWaktuTenggatStrict(txtWaktuTenggat.getText().trim());
-        } catch (DateTimeParseException ignored) {
-        }
-
-        if (parsedDate != null && parsedTime != null) {
-            LocalDateTime tenggat = LocalDateTime.of(parsedDate, parsedTime);
+        if (tgl != null && wkt != null) {
+            LocalDateTime tenggat = LocalDateTime.of(tgl, wkt);
             lblPreviewTenggat.setText(tenggat.format(WaktuTenggatUtil.FORMAT_TENGGAT_RINGKAS));
             lblPreviewTenggat.setForeground(StudyMateTheme.TEXT_PRIMARY);
-
             if (isSelesai) {
                 lblPreviewStatusWaktu.setText("Tuntas (timer nonaktif)");
                 lblPreviewStatusWaktu.setForeground(StudyMateTheme.SUCCESS_TEXT);
             } else {
                 WaktuTenggatUtil.InfoWaktu info = WaktuTenggatUtil.evaluasiTenggat(tenggat, LocalDateTime.now());
-                if (info.isOvertime()) {
-                    lblPreviewStatusWaktu.setText("Terlambat " + info.getTeksTimer());
-                    lblPreviewStatusWaktu.setForeground(StudyMateTheme.DANGER);
-                } else if (info.getStatusWaktu() == WaktuTenggatUtil.StatusWaktu.SEGERA) {
-                    lblPreviewStatusWaktu.setText("Segera • " + info.getTeksTimer());
-                    lblPreviewStatusWaktu.setForeground(StudyMateTheme.WARNING);
-                } else {
-                    lblPreviewStatusWaktu.setText("Sisa " + info.getTeksTimer());
-                    lblPreviewStatusWaktu.setForeground(StudyMateTheme.PRIMARY);
-                }
+                lblPreviewStatusWaktu.setText(info.isOvertime() ? "Terlambat " + info.getTeksTimer() : "Sisa " + info.getTeksTimer());
+                lblPreviewStatusWaktu.setForeground(info.isOvertime() ? StudyMateTheme.DANGER
+                        : (WaktuTenggatUtil.StatusWaktu.SEGERA.equals(info.getStatusWaktu()) ? StudyMateTheme.WARNING : StudyMateTheme.PRIMARY));
             }
         } else {
             lblPreviewTenggat.setText("Periksa tanggal / jam");
             lblPreviewTenggat.setForeground(StudyMateTheme.DANGER);
             lblPreviewStatusWaktu.setText("-");
-            lblPreviewStatusWaktu.setForeground(StudyMateTheme.TEXT_MUTED);
         }
 
-        // Bobot, durasi, beban, dan label detail polimorfik
         lblPreviewBobot.setText(String.format("%.2fx / jam", js.getBobot()));
-        boolean durasiValid = false;
+        boolean durasiOk = false;
         try {
-            int durasi = Integer.parseInt(txtDurasi.getText().trim());
-            if (durasi > 0 && durasi <= 1440) {
-                durasiValid = true;
-                SesiBelajar previewObj = JenisSesi.buatObjekSesi(
-                        0, "Preview", "Preview", js.getKode(),
-                        LocalDate.now(), SesiBelajar.WAKTU_TENGGAT_DEFAULT,
-                        durasi, catatan, "BELUM"
-                );
-                lblPreviewDurasi.setText(durasi + " mnt (" + StudyMateTheme.formatDurasiJamMenit(durasi) + ")");
-                lblPreviewBeban.setText(String.format("%.2f poin", previewObj.hitungBebanBelajar()));
-                lblPreviewBeban.setForeground(StudyMateTheme.PRIMARY);
-                lblPreviewDetail.setText(potongTeks(previewObj.getLabelDetailKhusus(), 24));
-            } else {
-                lblPreviewDurasi.setText("Harus 1–1440 menit");
-                lblPreviewBeban.setText("-");
-                lblPreviewBeban.setForeground(StudyMateTheme.DANGER);
-                lblPreviewDetail.setText("-");
+            int d = Integer.parseInt(txtDurasi.getText().trim());
+            if (d > 0 && d <= 1440) {
+                durasiOk = true;
+                SesiBelajar pv = JenisSesi.buatObjekSesi(0, "P", "P", js.getKode(),
+                        LocalDate.now(), SesiBelajar.WAKTU_TENGGAT_DEFAULT, d, txtCatatanKhusus.getText().trim(), "BELUM");
+                lblPreviewDurasi.setText(d + " mnt (" + StudyMateTheme.formatDurasiJamMenit(d) + ")");
+                lblPreviewBeban.setText(String.format("%.2f poin", pv.hitungBebanBelajar()));
+                lblPreviewDetail.setText(StudyMateTheme.potongTeks(pv.getLabelDetailKhusus(), 24));
             }
-        } catch (NumberFormatException ex) {
-            lblPreviewDurasi.setText("Masukkan angka menit");
+        } catch (NumberFormatException ignored) {}
+        if (!durasiOk) {
+            lblPreviewDurasi.setText("Harus 1–1440 menit");
             lblPreviewBeban.setText("-");
-            lblPreviewBeban.setForeground(StudyMateTheme.TEXT_MUTED);
             lblPreviewDetail.setText("-");
         }
 
-        boolean semuaSiap = !matkul.isEmpty() && matkul.length() <= 100
-                && !topik.isEmpty() && topik.length() <= 150
-                && parsedDate != null && parsedTime != null
-                && durasiValid && catatan.length() <= 150
+        boolean siap = !matkul.isEmpty() && matkul.length() <= 100 && !topik.isEmpty() && topik.length() <= 150
+                && tgl != null && wkt != null && durasiOk && txtCatatanKhusus.getText().trim().length() <= 150
                 && JenisSesi.isValidKode(jenisKode);
-
-        if (semuaSiap) {
-            badgePreviewSiap.setText("SIAP DISIMPAN");
-            badgePreviewSiap.setBadgeColors(StudyMateTheme.SUCCESS_SOFT, StudyMateTheme.SUCCESS_TEXT);
-        } else {
-            badgePreviewSiap.setText("LENGKAPI FORM");
-            badgePreviewSiap.setBadgeColors(StudyMateTheme.WARNING_SOFT, StudyMateTheme.WARNING_TEXT);
-        }
-
-        revalidate();
-        repaint();
+        badgePreviewSiap.setText(siap ? "SIAP DISIMPAN" : "LENGKAPI FORM");
+        badgePreviewSiap.setBadgeColors(
+                siap ? StudyMateTheme.SUCCESS_SOFT : StudyMateTheme.WARNING_SOFT,
+                siap ? StudyMateTheme.SUCCESS_TEXT : StudyMateTheme.WARNING_TEXT);
     }
 
-    private String potongTeks(String teks, int maks) {
-        if (teks == null) {
-            return "-";
-        }
-        return teks.length() > maks ? teks.substring(0, maks - 3) + "..." : teks;
-    }
-
-    // Mengatur tombol dan badge saat mode tambah aktif
     private void aturModeTambah() {
         idSesiSedangDiedit = 0;
         badgeMode.setText("MODE TAMBAH");
@@ -1081,70 +633,35 @@ public class PanelFormSesi extends JPanel {
         btnSimpan.setEnabled(!sedangMenyimpan);
         btnUpdate.setEnabled(false);
         btnReset.setText("Reset Form");
-        revalidate();
-        repaint();
     }
 
-    // Mengatur tombol saat proses simpan/update sedang berlangsung agar tidak terjadi double submit
     private void setSedangMenyimpan(boolean loading) {
-        this.sedangMenyimpan = loading;
-        if (loading) {
-            btnSimpan.setEnabled(false);
-            btnUpdate.setEnabled(false);
-            btnReset.setEnabled(false);
-        } else {
-            btnReset.setEnabled(true);
-            if (idSesiSedangDiedit > 0) {
-                btnSimpan.setEnabled(false);
-                btnUpdate.setEnabled(true);
-            } else {
-                btnSimpan.setEnabled(true);
-                btnUpdate.setEnabled(false);
-            }
-        }
-        revalidate();
-        repaint();
+        sedangMenyimpan = loading;
+        btnReset.setEnabled(!loading);
+        btnSimpan.setEnabled(!loading && idSesiSedangDiedit == 0);
+        btnUpdate.setEnabled(!loading && idSesiSedangDiedit > 0);
     }
 
-    private void resetBorderInput() {
-        txtMataKuliah.setErrorState(false);
-        txtTopik.setErrorState(false);
-        txtTanggal.setErrorState(false);
-        txtWaktuTenggat.setErrorState(false);
-        txtDurasi.setErrorState(false);
-        txtCatatanKhusus.setErrorState(false);
+    private void validasiSemua(boolean showErr) {
+        validasiTeks(txtMataKuliah, lblInfoMataKuliah, lblCountMataKuliah, "Mata Kuliah", 100, true, showErr);
+        validasiTeks(txtTopik, lblInfoTopik, lblCountTopik, "Topik Belajar", 150, true, showErr);
+        validasiTanggal(showErr);
+        validasiWaktu(showErr);
+        validasiDurasi(showErr);
+        validasiCatatan();
     }
 
-    // Menampilkan umpan balik status aman pada EDT
-    public void tampilkanStatus(StudyMateTheme.BannerType type, String pesan) {
-        Runnable task = () -> {
-            statusBanner.showMessage(type, pesan);
-            revalidate();
-            repaint();
-        };
-        if (SwingUtilities.isEventDispatchThread()) {
-            task.run();
-        } else {
-            SwingUtilities.invokeLater(task);
-        }
+    public void tampilkanStatus(String type, String pesan) {
+        Runnable r = () -> statusBanner.showMessage(type, pesan);
+        if (SwingUtilities.isEventDispatchThread()) r.run(); else SwingUtilities.invokeLater(r);
     }
 
-    // Mengisi form dengan data sesi yang dipilih dari halaman Riwayat untuk keperluan edit
     public void muatDataUntukEdit(SesiBelajar sesi) {
-        if (sesi == null) {
-            return;
-        }
+        if (sesi == null) return;
         SwingUtilities.invokeLater(() -> {
-            sedangResetProgramatik = true;
+            sedangReset = true;
             try {
-                resetBorderInput();
-                sentuhMataKuliah = false;
-                sentuhTopik = false;
-                sentuhTanggal = false;
-                sentuhWaktu = false;
-                sentuhDurasi = false;
-                sentuhCatatan = false;
-
+                Arrays.fill(sentuh, false);
                 idSesiSedangDiedit = sesi.getIdSesi();
                 txtMataKuliah.setText(sesi.getMataKuliah());
                 txtTopik.setText(sesi.getTopik());
@@ -1155,49 +672,28 @@ public class PanelFormSesi extends JPanel {
                 txtCatatanKhusus.setText(sesi.getCatatanKhusus());
                 cmbStatus.setSelectedItem(sesi.getStatus());
             } finally {
-                sedangResetProgramatik = false;
+                sedangReset = false;
             }
-
-            validasiFieldMataKuliah(false);
-            validasiFieldTopik(false);
-            validasiFieldTanggal(false);
-            validasiFieldWaktu(false);
-            validasiFieldDurasi(false);
-            validasiFieldCatatan(false);
+            validasiSemua(false);
             perbaruiHintCatatan();
             perbaruiHighlightPreset();
-            perbaruiPratinjauRingkasan();
-
+            perbaruiPratinjau();
             badgeMode.setText("EDIT SESI #" + idSesiSedangDiedit);
             badgeMode.setBadgeColors(StudyMateTheme.WARNING_SOFT, StudyMateTheme.WARNING_TEXT);
             btnSimpan.setEnabled(false);
             btnUpdate.setEnabled(true);
             btnReset.setText("Batal Edit");
-
-            tampilkanStatus(
-                    StudyMateTheme.BannerType.WARNING,
-                    "Mode Edit #" + idSesiSedangDiedit + " (" + sesi.getMataKuliah()
-                    + ") — ubah data lalu klik 'Simpan Perubahan'."
-            );
+            tampilkanStatus(StudyMateTheme.BannerType.WARNING,
+                    "Mode Edit #" + idSesiSedangDiedit + " (" + sesi.getMataKuliah() + ") — ubah data lalu klik 'Simpan Perubahan'.");
             txtMataKuliah.requestFocusInWindow();
-            revalidate();
-            repaint();
         });
     }
 
-    // Mengosongkan input dan mengembalikan form ke mode tambah
     public void resetForm() {
-        Runnable task = () -> {
-            sedangResetProgramatik = true;
+        Runnable r = () -> {
+            sedangReset = true;
             try {
-                resetBorderInput();
-                sentuhMataKuliah = false;
-                sentuhTopik = false;
-                sentuhTanggal = false;
-                sentuhWaktu = false;
-                sentuhDurasi = false;
-                sentuhCatatan = false;
-
+                Arrays.fill(sentuh, false);
                 txtMataKuliah.setText("");
                 txtTopik.setText("");
                 cmbJenisSesi.setSelectedIndex(0);
@@ -1207,144 +703,69 @@ public class PanelFormSesi extends JPanel {
                 txtCatatanKhusus.setText("");
                 cmbStatus.setSelectedIndex(0);
             } finally {
-                sedangResetProgramatik = false;
+                sedangReset = false;
             }
-
-            validasiFieldMataKuliah(false);
-            validasiFieldTopik(false);
-            validasiFieldTanggal(false);
-            validasiFieldWaktu(false);
-            validasiFieldDurasi(false);
-            validasiFieldCatatan(false);
+            validasiSemua(false);
             perbaruiHintCatatan();
             perbaruiHighlightPreset();
-            perbaruiPratinjauRingkasan();
+            perbaruiPratinjau();
             aturModeTambah();
-            revalidate();
-            repaint();
         };
-        if (SwingUtilities.isEventDispatchThread()) {
-            task.run();
-        } else {
-            SwingUtilities.invokeLater(task);
-        }
+        if (SwingUtilities.isEventDispatchThread()) r.run(); else SwingUtilities.invokeLater(r);
     }
 
-    // Memvalidasi seluruh field inline, membuat objek subclass SesiBelajar, lalu menjalankan SimpanSesiRunnable di Thread
-    private void prosesSimpan(SimpanSesiRunnable.ModeAksi mode) {
-        if (sedangMenyimpan) {
+    private boolean gagal(JComponent fokus, String pesan) {
+        if (fokus != null) fokus.requestFocusInWindow();
+        tampilkanStatus(StudyMateTheme.BannerType.ERROR, pesan);
+        return true;
+    }
+
+    private void prosesSimpan(String mode) {
+        if (sedangMenyimpan) return;
+        if (SimpanSesiRunnable.ModeAksi.UPDATE.equals(mode) && idSesiSedangDiedit <= 0) {
+            tampilkanStatus(StudyMateTheme.BannerType.WARNING, "Pilih sesi di halaman Riwayat lalu klik 'Edit Terpilih'.");
             return;
         }
-
-        if (mode == SimpanSesiRunnable.ModeAksi.UPDATE && idSesiSedangDiedit <= 0) {
-            tampilkanStatus(
-                    StudyMateTheme.BannerType.WARNING,
-                    "Belum ada sesi yang dipilih untuk diedit. Buka halaman Riwayat lalu klik 'Edit Terpilih'."
-            );
-            return;
-        }
-
-        sentuhMataKuliah = true;
-        sentuhTopik = true;
-        sentuhTanggal = true;
-        sentuhWaktu = true;
-        sentuhDurasi = true;
-        sentuhCatatan = true;
-
-        boolean okMatkul = validasiFieldMataKuliah(true);
-        boolean okTopik = validasiFieldTopik(true);
-        boolean okTanggal = validasiFieldTanggal(true);
-        boolean okWaktu = validasiFieldWaktu(true);
-        boolean okDurasi = validasiFieldDurasi(true);
-        boolean okCatatan = validasiFieldCatatan(true);
-
+        Arrays.fill(sentuh, true);
         String jenisSesi = (String) cmbJenisSesi.getSelectedItem();
-        boolean okJenis = JenisSesi.isValidKode(jenisSesi);
+        if (!validasiTeks(txtMataKuliah, lblInfoMataKuliah, lblCountMataKuliah, "Mata Kuliah", 100, true, true) && gagal(txtMataKuliah, "Periksa kembali field Mata Kuliah.")) return;
+        if (!validasiTeks(txtTopik, lblInfoTopik, lblCountTopik, "Topik Belajar", 150, true, true) && gagal(txtTopik, "Periksa kembali field Topik Belajar.")) return;
+        if (!JenisSesi.isValidKode(jenisSesi) && gagal(cmbJenisSesi, "Jenis Sesi tidak valid.")) return;
+        if (!validasiTanggal(true) && gagal(txtTanggal, "Format tanggal tidak valid (gunakan YYYY-MM-DD).")) return;
+        if (!validasiWaktu(true) && gagal(txtWaktuTenggat, "Format waktu tenggat tidak valid (gunakan HH:mm).")) return;
+        if (!validasiDurasi(true) && gagal(txtDurasi, "Durasi harus angka bulat antara 1 hingga 1440 menit.")) return;
+        if (!validasiCatatan() && gagal(txtCatatanKhusus, "Catatan Khusus maksimal 150 karakter.")) return;
 
-        if (!okMatkul) {
-            txtMataKuliah.requestFocusInWindow();
-            tampilkanStatus(StudyMateTheme.BannerType.ERROR, "Periksa kembali field Mata Kuliah sebelum menyimpan.");
-            return;
-        }
-        if (!okTopik) {
-            txtTopik.requestFocusInWindow();
-            tampilkanStatus(StudyMateTheme.BannerType.ERROR, "Periksa kembali field Topik Belajar sebelum menyimpan.");
-            return;
-        }
-        if (!okJenis) {
-            cmbJenisSesi.requestFocusInWindow();
-            tampilkanStatus(StudyMateTheme.BannerType.ERROR, "Jenis Sesi tidak valid. Pilih salah satu opsi yang tersedia.");
-            return;
-        }
-        if (!okTanggal) {
-            txtTanggal.requestFocusInWindow();
-            tampilkanStatus(StudyMateTheme.BannerType.ERROR, "Format tanggal tidak valid. Gunakan YYYY-MM-DD (cth: " + LocalDate.now() + ").");
-            return;
-        }
-        if (!okWaktu) {
-            txtWaktuTenggat.requestFocusInWindow();
-            tampilkanStatus(StudyMateTheme.BannerType.ERROR, "Format waktu tenggat tidak valid. Gunakan HH:mm (cth: 23:59).");
-            return;
-        }
-        if (!okDurasi) {
-            txtDurasi.requestFocusInWindow();
-            tampilkanStatus(StudyMateTheme.BannerType.ERROR, "Durasi belajar harus berupa angka bulat antara 1 hingga 1440 menit.");
-            return;
-        }
-        if (!okCatatan) {
-            txtCatatanKhusus.requestFocusInWindow();
-            tampilkanStatus(StudyMateTheme.BannerType.ERROR, "Catatan Khusus maksimal 150 karakter.");
-            return;
-        }
+        SesiBelajar sesi = JenisSesi.buatObjekSesi(
+                idSesiSedangDiedit,
+                txtMataKuliah.getText().trim(),
+                txtTopik.getText().trim(),
+                JenisSesi.fromKodeStrict(jenisSesi).getKode(),
+                LocalDate.parse(txtTanggal.getText().trim()),
+                WaktuTenggatUtil.parseWaktuTenggatStrict(txtWaktuTenggat.getText().trim()),
+                Integer.parseInt(txtDurasi.getText().trim()),
+                txtCatatanKhusus.getText().trim(),
+                (String) cmbStatus.getSelectedItem()
+        );
 
-        String mataKuliah = txtMataKuliah.getText().trim();
-        String topik = txtTopik.getText().trim();
-        LocalDate tanggal = LocalDate.parse(txtTanggal.getText().trim());
-        LocalTime waktuTenggat = WaktuTenggatUtil.parseWaktuTenggatStrict(txtWaktuTenggat.getText().trim());
-        int durasi = Integer.parseInt(txtDurasi.getText().trim());
-        String catatan = txtCatatanKhusus.getText().trim();
-        String status = (String) cmbStatus.getSelectedItem();
+        setSedangMenyimpan(true);
+        tampilkanStatus(StudyMateTheme.BannerType.INFO,
+                SimpanSesiRunnable.ModeAksi.TAMBAH.equals(mode)
+                        ? "Menyimpan sesi belajar baru ke database..."
+                        : "Menyimpan perubahan sesi #" + idSesiSedangDiedit + "...");
 
-        try {
-            JenisSesi jenisValid = JenisSesi.fromKodeStrict(jenisSesi);
-            SesiBelajar sesi = JenisSesi.buatObjekSesi(
-                    idSesiSedangDiedit, mataKuliah, topik, jenisValid.getKode(),
-                    tanggal, waktuTenggat, durasi, catatan, status
-            );
-
-            setSedangMenyimpan(true);
-            tampilkanStatus(
-                    StudyMateTheme.BannerType.INFO,
-                    mode == SimpanSesiRunnable.ModeAksi.TAMBAH
-                            ? "Menyimpan sesi belajar baru ke database..."
-                            : "Menyimpan perubahan sesi #" + idSesiSedangDiedit + " ke database..."
-            );
-
-            // Menjalankan operasi database di thread terpisah agar GUI tetap responsif
-            SimpanSesiRunnable task = new SimpanSesiRunnable(
-                    jadwalDAO,
-                    mode,
-                    sesi,
-                    pesanSukses -> SwingUtilities.invokeLater(() -> {
-                        setSedangMenyimpan(false);
-                        resetForm();
-                        tampilkanStatus(
-                                StudyMateTheme.BannerType.SUCCESS,
-                                pesanSukses + " Seluruh halaman (Pantau Progres, Lama Belajar, & Riwayat) telah disinkronkan."
-                        );
-                        if (listener != null) {
-                            listener.onSimpanSukses(pesanSukses);
-                        }
-                    }),
-                    pesanError -> SwingUtilities.invokeLater(() -> {
-                        setSedangMenyimpan(false);
-                        tampilkanStatus(StudyMateTheme.BannerType.ERROR, pesanError);
-                    })
-            );
-            new Thread(task).start();
-
-        } catch (IllegalArgumentException ex) {
-            tampilkanStatus(StudyMateTheme.BannerType.ERROR, "Validasi gagal: " + ex.getMessage());
-        }
+        new Thread(new SimpanSesiRunnable(
+                jadwalDAO, mode, sesi,
+                pesan -> SwingUtilities.invokeLater(() -> {
+                    setSedangMenyimpan(false);
+                    resetForm();
+                    tampilkanStatus(StudyMateTheme.BannerType.SUCCESS, pesan + " Seluruh halaman telah disinkronkan.");
+                    if (listener != null) listener.onSimpanSukses(pesan);
+                }),
+                err -> SwingUtilities.invokeLater(() -> {
+                    setSedangMenyimpan(false);
+                    tampilkanStatus(StudyMateTheme.BannerType.ERROR, err);
+                })
+        )).start();
     }
 }
