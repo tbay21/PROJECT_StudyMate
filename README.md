@@ -40,7 +40,7 @@ Contoh: praktikum 90 menit = 1,5 jam × 1,25 = **1,88 poin**.
 - Tombol cepat untuk tanggal (Hari Ini, Besok, +7 Hari), jam tenggat (23:59, 17:00, +1 Jam), dan durasi (25, 45, 60, 90 menit).
 - Pratinjau sisa waktu dan estimasi beban sebelum data disimpan.
 
-![Pengaturan jadwal dan panduan bobot sesi](docs/screenshots/form-jadwal.png)
+<img width="1917" height="1137" alt="image" src="https://github.com/user-attachments/assets/842a4db5-c05c-4a45-8ea1-1673353e9895" />
 
 ### ✅ Pantau Progres
 
@@ -49,9 +49,7 @@ Contoh: praktikum 90 menit = 1,5 jam × 1,25 = **1,88 poin**.
 - Timer hitung mundur per detik. Sesi yang tenggatnya kurang dari 2 jam diberi tanda **Segera**, dan yang lewat tenggat diberi tanda **Terlambat** (waktu berawalan `+`).
 - Pencarian, filter, detail sesi, serta tombol **Tandai Selesai** / **Buka Lagi**.
 
-![Halaman Pantau Progres](docs/screenshots/pantau-progres.png)
-
-![Daftar sesi pada Pantau Progres](docs/screenshots/timer-sesi.png)
+<img width="1917" height="1133" alt="image" src="https://github.com/user-attachments/assets/462a5b28-fb99-4dfb-9e51-3fe516229313" />
 
 ### ⏱️ Pantau Lama Belajar
 
@@ -60,16 +58,14 @@ Contoh: praktikum 90 menit = 1,5 jam × 1,25 = **1,88 poin**.
 - Grafik durasi per jenis sesi dan per status.
 - **Salin Ringkasan** ke *clipboard*.
 
-![Halaman Pantau Lama Belajar](docs/screenshots/lama-belajar.png)
-
-![Grafik dan tabel lama belajar](docs/screenshots/lama-belajar-detail.png)
+<img width="1917" height="1135" alt="image" src="https://github.com/user-attachments/assets/597bb397-6bd7-4ccd-bfd4-bbb95e69b53f" />
 
 ### 🗂️ Riwayat
 
 - Tabel seluruh sesi belajar dengan filter jenis, status, dan kata kunci.
 - Ubah status, edit (bisa dengan klik ganda pada baris), dan hapus dengan konfirmasi.
 
-![Halaman Riwayat Sesi Belajar](docs/screenshots/riwayat.png)
+<img width="1917" height="1141" alt="image" src="https://github.com/user-attachments/assets/c2188368-e7f0-4d53-b3ee-2f2fbfa815b0" />
 
 ## Cara Menjalankan
 
