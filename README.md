@@ -10,7 +10,7 @@
 
 </div>
 
-![Halaman Form Sesi Belajar](docs/screenshots/form-sesi.png)
+<img width="1917" height="1137" alt="Cuplikan layar 2026-12-24 120527" src="https://github.com/user-attachments/assets/1d467c66-6035-42d8-9fbe-eeddd845fd03" />
 
 ## Tentang Aplikasi
 
