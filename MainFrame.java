@@ -271,7 +271,7 @@ public class MainFrame extends JFrame {
                 data -> {
                     if (token != seq.get()) return;
                     onOk.accept(data);
-                    perbaruiInfoSinkronisasi("Sinkronisasi: " + LocalTime.now().format(FORMAT_JAM));
+                    perbaruiInfoSinkronisasi("Waktu: " + LocalTime.now().format(FORMAT_JAM));
                 },
                 err -> {
                     if (token != seq.get()) return;
